@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunset Shores 3D</title>
+<meta name="description" content="An open-world coastal city to drive, fly and explore in glasses-free 3D: police chases, a helicopter, races and a neon night.">
+<style>
+  :root { --pink: #ff3ea5; --cyan: #36f1ff; --gold: #ffb000; --ink: #0b0d14; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1424; color: #fff; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hidden { display: none !important; }
+
+  /* title */
+  #title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    background: radial-gradient(ellipse at 50% 120%, rgba(255,120,60,.55), transparent 60%), linear-gradient(180deg, rgba(20,10,40,.55), rgba(10,8,25,.85)); z-index: 20; }
+  .logo { text-align: center; line-height: .9; user-select: none; }
+  .logo .a { font: italic 900 min(15vw, 150px) 'Segoe Script', 'Brush Script MT', cursive; color: #fff;
+    text-shadow: 0 0 8px var(--pink), 0 0 22px var(--pink), 0 0 60px #ff2d7a; letter-spacing: 2px; }
+  .logo .b { font: 800 min(7vw, 64px) 'Segoe UI', sans-serif; letter-spacing: .5em; margin-top: 4px;
+    background: linear-gradient(180deg, #fff3a8, #ffb000 45%, #ff5a36); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 12px rgba(255,140,40,.6)); }
+  .sun { width: 220px; height: 110px; border-radius: 220px 220px 0 0; margin: -6px auto 0;
+    background: repeating-linear-gradient(180deg, #ffd23f 0 12px, transparent 12px 18px), linear-gradient(180deg, #ffd23f, #ff3ea5);
+    -webkit-mask: linear-gradient(180deg, #000 30%, rgba(0,0,0,.2)); mask: linear-gradient(180deg, #000 30%, rgba(0,0,0,.2)); opacity: .85; }
+  .tag { opacity: .85; font-size: 18px; letter-spacing: .08em; text-align: center; max-width: 720px; }
+  .btns { display: flex; gap: 14px; margin-top: 6px; }
+  button, select { font: 600 17px 'Segoe UI', sans-serif; color: #fff; background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.6);
+    padding: 12px 26px; border-radius: 40px; cursor: pointer; backdrop-filter: blur(6px); }
+  button:hover { background: rgba(255,62,165,.35); border-color: var(--pink); box-shadow: 0 0 20px rgba(255,62,165,.6); }
+  button.primary { background: linear-gradient(90deg, #ff3ea5, #ff7a3d); border-color: transparent; }
+  .keys { display: grid; grid-template-columns: repeat(3, minmax(200px, 1fr)); gap: 6px 26px; font-size: 14px; opacity: .9; margin-top: 14px;
+    background: rgba(0,0,0,.35); padding: 14px 22px; border-radius: 14px; }
+  .keys h4 { margin: 0 0 4px; color: var(--cyan); font-size: 13px; letter-spacing: .15em; text-transform: uppercase; }
+  kbd { background: rgba(255,255,255,.15); border-radius: 4px; padding: 1px 6px; font: 600 12px Consolas, monospace; }
+  #loading { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 30; opacity: .8; }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  #minimap { position: absolute; left: 24px; bottom: 24px; width: 220px; height: 220px; border-radius: 50%;
+    box-shadow: 0 6px 24px rgba(0,0,0,.6); background: rgba(0,0,0,.35); }
+  #clock { position: absolute; left: 24px; bottom: 252px; font: 700 18px 'Segoe UI', sans-serif; text-shadow: 0 2px 6px #000; width: 220px; text-align: center; }
+  #topright { position: absolute; right: 26px; top: 22px; text-align: right; }
+  #money { font: 800 34px 'Segoe UI', sans-serif; color: #9dffb0; text-shadow: 0 2px 0 #0a3a1a, 0 0 18px rgba(0,0,0,.6); }
+  #heat { margin-top: 6px; display: flex; gap: 6px; justify-content: flex-end; }
+  .badge { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5); background: rgba(0,0,0,.3); }
+  .badge.on { background: radial-gradient(circle at 35% 35%, #fff, #ff3b3b 45%, #2b5bff 100%); border-color: #fff; box-shadow: 0 0 12px #ff3b3b; }
+  .badge.blink { opacity: .35; }
+  #vehbox { position: absolute; right: 26px; bottom: 26px; text-align: right; }
+  #speed { font: 800 56px 'Segoe UI', sans-serif; text-shadow: 0 3px 10px rgba(0,0,0,.7); line-height: 1; }
+  #speed small { font-size: 18px; font-weight: 600; opacity: .8; }
+  #veh { font-size: 16px; opacity: .9; text-shadow: 0 2px 6px #000; }
+  #health { width: 180px; height: 7px; background: rgba(0,0,0,.5); border-radius: 4px; margin: 8px 0 0 auto; overflow: hidden; }
+  #health-fill { height: 100%; width: 100%; }
+  #objective { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); font: 600 20px 'Segoe UI', sans-serif;
+    background: rgba(0,0,0,.45); padding: 8px 20px; border-radius: 30px; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+  #toasts { position: absolute; left: 24px; top: 22px; display: flex; flex-direction: column; gap: 8px; }
+  .toast { background: rgba(8,10,20,.72); border-left: 4px solid var(--cyan); padding: 9px 16px; border-radius: 6px; font-size: 16px;
+    transition: opacity .5s, transform .5s; max-width: 440px; }
+  .toast.heat { border-color: #ff3b3b; } .toast.good { border-color: #7cff6b; } .toast.warn { border-color: var(--gold); }
+  .toast.out { opacity: 0; transform: translateX(-20px); }
+  #banner { position: absolute; top: 26%; left: 0; right: 0; text-align: center; opacity: 0; transition: opacity .4s; }
+  #banner.show { opacity: 1; }
+  #banner .t { font: italic 900 64px 'Segoe UI', sans-serif; color: var(--gold); text-shadow: 0 4px 0 #3a1400, 0 0 30px rgba(255,140,0,.6); }
+  #banner.good .t { color: #9dffb0; text-shadow: 0 4px 0 #063a12, 0 0 30px rgba(80,255,120,.5); }
+  #banner.bad .t { color: #ff6b6b; text-shadow: 0 4px 0 #3a0606, 0 0 30px rgba(255,60,60,.5); }
+  #banner .s { font-size: 22px; margin-top: 6px; text-shadow: 0 2px 6px #000; }
+  #center { position: absolute; top: 40%; left: 0; right: 0; text-align: center; font: 900 120px 'Segoe UI', sans-serif; opacity: 0;
+    text-shadow: 0 0 30px var(--pink), 0 6px 0 #000; transition: opacity .2s; }
+  #center.show { opacity: 1; }
+  #prompt { position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.55); padding: 8px 18px;
+    border-radius: 8px; font-size: 17px; border: 1px solid rgba(255,255,255,.3); }
+  #bust { position: absolute; top: 80px; left: 50%; transform: translateX(-50%); width: 280px; text-align: center; font: 700 14px 'Segoe UI'; letter-spacing: .2em; }
+  #bust .bar { height: 8px; background: rgba(0,0,0,.5); border-radius: 4px; overflow: hidden; margin-top: 4px; }
+  #bust-fill { height: 100%; background: linear-gradient(90deg, #2b5bff, #ff3b3b); }
+  #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 15;
+    background: rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .6s; }
+  #overlay.show { opacity: 1; }
+  #overlay .t { font: italic 900 110px 'Segoe UI', sans-serif; text-shadow: 0 6px 0 #000, 0 0 40px currentColor; }
+  #overlay .s { font-size: 22px; margin-top: 8px; }
+  #mode { position: absolute; right: 26px; top: 112px; font: 700 12px 'Segoe UI'; letter-spacing: .2em; opacity: .6; }
+  body.demo #hud #prompt, body.demo #hud #objective { display: none !important; }
+  #demo-tag { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); font: 700 15px 'Segoe UI'; letter-spacing: .3em;
+    opacity: .75; display: none; text-shadow: 0 2px 6px #000; }
+  body.demo #demo-tag { display: block; }
+
+  /* pause */
+  #pause { position: fixed; inset: 0; z-index: 25; background: rgba(6,8,18,.7); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; backdrop-filter: blur(4px); }
+  #pause h2 { font: italic 900 54px 'Segoe UI'; margin: 0 0 6px; color: var(--pink); text-shadow: 0 0 20px var(--pink); }
+  .row { display: flex; gap: 12px; align-items: center; font-size: 16px; }
+  .row label { width: 110px; text-align: right; opacity: .85; }
+  input[type=range] { width: 220px; accent-color: var(--pink); }
+  select { padding: 8px 16px; }
+  select option { color: #000; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/",
+    "@displayxr/inline3d": "https://cdn.jsdelivr.net/npm/@displayxr/inline3d@1.45.1/js/inline3d.js",
+    "@displayxr/inline3d/three": "https://cdn.jsdelivr.net/npm/@displayxr/inline3d@1.45.1/js/inline3d-three.js"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="title">
+  <div class="logo">
+    <div class="a">Sunset Shores</div>
+    <div class="sun"></div>
+    <div class="b">3D</div>
+  </div>
+  <div class="tag">An island city in glasses-free 3D. Steal a ride, outrun the police, take a helicopter over the neon skyline.</div>
+  <div class="btns">
+    <button class="primary" id="btn-play">Play</button>
+    <button id="btn-demo">Demo mode</button>
+  </div>
+  <div class="keys">
+    <div><h4>On foot</h4><kbd>WASD</kbd> move · <kbd>Shift</kbd> sprint<br><kbd>Space</kbd> jump · <kbd>F</kbd> get in</div>
+    <div><h4>Driving</h4><kbd>W</kbd>/<kbd>S</kbd> gas/brake · <kbd>A</kbd>/<kbd>D</kbd> steer<br><kbd>Space</kbd> handbrake · <kbd>R</kbd> radio · <kbd>H</kbd> horn</div>
+    <div><h4>Helicopter</h4><kbd>Space</kbd>/<kbd>Shift</kbd> up/down · <kbd>W</kbd>/<kbd>S</kbd> fly<br><kbd>A</kbd>/<kbd>D</kbd> turn · <kbd>Q</kbd>/<kbd>E</kbd> strafe</div>
+    <div><h4>Missions</h4>Drive into a light beam, press <kbd>E</kbd></div>
+    <div><h4>Camera</h4>Drag to look · wheel zoom · <kbd>C</kbd> distance</div>
+    <div><h4>Other</h4><kbd>T</kbd> time of day · <kbd>Esc</kbd> menu · gamepad OK</div>
+  </div>
+</div>
+<div id="loading">Building the city…</div>
+
+<div id="hud" class="hidden">
+  <canvas id="minimap" width="440" height="440"></canvas>
+  <div id="clock"></div>
+  <div id="topright"><div id="money">$0</div><div id="heat"></div></div>
+  <div id="mode"></div>
+  <div id="vehbox"><div id="speed"></div><div id="veh"></div><div id="health"><div id="health-fill"></div></div></div>
+  <div id="objective" style="display:none"></div>
+  <div id="toasts"></div>
+  <div id="banner"></div>
+  <div id="center"></div>
+  <div id="prompt" style="display:none"></div>
+  <div id="bust" style="display:none">ARREST<div class="bar"><div id="bust-fill"></div></div></div>
+  <div id="demo-tag">DEMO · PRESS ANY KEY TO DRIVE</div>
+</div>
+<div id="overlay"></div>
+
+<div id="pause" class="hidden">
+  <h2>Paused</h2>
+  <div class="row"><button id="btn-resume" class="primary">Resume</button><button id="btn-time">Time of day</button><button id="btn-radio">Radio</button><button id="btn-3d">2D / 3D</button></div>
+  <div class="row"><label>Quality</label><select id="sel-quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></div>
+  <div class="row"><label>3D depth</label><input id="rng-depth" type="range" min="0" max="2" step="0.05" value="1"></div>
+  <div class="row"><label>Volume</label><input id="rng-vol" type="range" min="0" max="1" step="0.05" value="0.8"></div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

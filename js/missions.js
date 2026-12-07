@@ -1,0 +1,257 @@
+// Missions: glowing markers around the city. Drive (or fly) into one and press E to start.
+//
+//  Boardwalk Sprint – street race against three rivals through checkpoints
+//  Hot Parcel       – grab a package and deliver it with the police on your tail
+//  Sky Tour         – fly a helicopter through rings over downtown and the pier
+//  Clean Getaway    – start with heat 3 and lose the police before time runs out
+
+import * as THREE from 'three';
+import { Car } from './vehicles.js';
+import { RacerDriver } from './ai.js';
+import { nodePos, PIER } from './city.js';
+
+const BEAM_H = 60;
+
+function beam(color, radius = 4) {
+  const g = new THREE.Group();
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, BEAM_H, 32, 1, true).translate(0, BEAM_H / 2, 0),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.18, 8, 48).rotateX(Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(4), toneMapped: false }));
+  ring.position.y = 0.35;
+  g.add(col, ring);
+  g.userData.ring = ring;
+  return g;
+}
+
+function ringGate(color) {
+  const m = new THREE.Mesh(new THREE.TorusGeometry(9, 0.6, 10, 48),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(3), toneMapped: false }));
+  return m;
+}
+
+export const MISSIONS = [
+  { id: 'race', name: 'Boardwalk Sprint', blurb: 'Race three rivals through 8 checkpoints. Needs a car.', color: 0xff3ea5, at: { x: 280 - 3.5, z: -150 }, needs: 'car', reward: 2500 },
+  { id: 'parcel', name: 'Hot Parcel', blurb: 'Deliver a hot package across town in 90 s. The police will be on you.', color: 0xffb000, at: { x: -40 + 3.5, z: 160 }, needs: 'car', reward: 1800 },
+  { id: 'sky', name: 'Sky Tour', blurb: 'Fly a helicopter through 10 rings in 120 s.', color: 0x36f1ff, at: { x: 160, z: 228 }, needs: 'heli', reward: 2000 },
+  { id: 'getaway', name: 'Clean Getaway', blurb: 'You start with 3 heat. Lose the police within 120 s.', color: 0x7cff6b, at: { x: -120 - 3.5, z: -160 }, needs: 'car', reward: 2200 },
+];
+
+export class Missions {
+  constructor(game) {
+    this.game = game;
+    this.markers = [];
+    this.active = null;
+    this.prompt = null;
+    for (const m of MISSIONS) {
+      const b = beam(m.color);
+      b.position.set(m.at.x, game.city.groundAt(m.at.x, m.at.z), m.at.z);
+      game.scene.add(b);
+      this.markers.push({ m, b });
+    }
+    this.cpBeam = beam(0xffffff, 6);
+    this.cpBeam.visible = false;
+    game.scene.add(this.cpBeam);
+    this.gate = ringGate(0x36f1ff);
+    this.gate.visible = false;
+    game.scene.add(this.gate);
+    this.done = new Set();
+  }
+
+  get list() { return MISSIONS; }
+
+  update(dt) {
+    const g = this.game, t = g.player.target();
+    const time = g.time;
+    for (const { b } of this.markers) {
+      b.visible = !this.active;
+      // fade a beam as you reach it, so it never fills the screen
+      b.children[0].material.opacity = 0.16 * Math.min(1, Math.max(0.15, (Math.hypot(t.x - b.position.x, t.z - b.position.z) - 6) / 40));
+      b.userData.ring.scale.setScalar(1 + Math.sin(time * 3) * 0.08);
+    }
+    this.prompt = null;
+    if (!this.active) {
+      for (const { m } of this.markers) {
+        if (Math.hypot(t.x - m.at.x, t.z - m.at.z) < 6 && (t.y || 0) < 8) { this.prompt = m; break; }
+      }
+      return;
+    }
+    const A = this.active;
+    A.time -= dt;
+    A.update(dt);
+    if (A.time <= 0 && !A.over) this.fail('Out of time');
+  }
+
+  /** E pressed while standing in a marker. */
+  tryStart() {
+    const m = this.prompt;
+    if (!m || this.active) return false;
+    const g = this.game;
+    if (m.needs === 'car' && g.player.mode !== 'car') { g.hud.toast('You need a car for this one', 'warn'); return true; }
+    if (m.needs === 'heli' && g.player.mode !== 'heli') { g.hud.toast('Grab a helicopter at the heliport first', 'warn'); return true; }
+    this[m.id](m);
+    g.hud.banner(m.name, m.blurb);
+    g.audio?.checkpoint();
+    return true;
+  }
+
+  // ── checkpoint helpers ──────────────────────────────────────────────────────────────────
+  showCP(p, air = false) {
+    if (air) {
+      this.gate.visible = true;
+      this.gate.position.set(p.x, p.y, p.z);
+      this.gate.rotation.y = p.yaw || 0;
+      this.cpBeam.visible = false;
+    } else {
+      this.cpBeam.visible = true;
+      this.cpBeam.position.set(p.x, this.game.city.groundAt(p.x, p.z), p.z);
+      this.gate.visible = false;
+    }
+    this.game.hud.waypoint = p;
+  }
+
+  hideCP() { this.cpBeam.visible = false; this.gate.visible = false; this.game.hud.waypoint = null; }
+
+  finish(text, reward) {
+    const g = this.game;
+    const A = this.active;
+    if (!A) return;
+    A.over = true;
+    A.cleanup?.();
+    this.hideCP();
+    this.active = null;
+    g.money += reward;
+    this.done.add(A.def.id);
+    g.hud.banner('Mission passed', `${text}  +$${reward.toLocaleString('en-US')}`, 'good');
+    g.audio?.cash();
+  }
+
+  fail(why) {
+    const g = this.game;
+    const A = this.active;
+    if (!A) return;
+    A.over = true;
+    A.cleanup?.();
+    this.hideCP();
+    this.active = null;
+    g.hud.banner('Mission failed', why, 'bad');
+  }
+
+  /** Called when the player is arrested or wrecked. */
+  abort(why) { if (this.active) this.fail(why); }
+
+  // ── missions ────────────────────────────────────────────────────────────────────────────
+  race(def) {
+    const g = this.game;
+    const nodes = [[7, 2], [7, 5], [5, 6], [3, 6], [2, 4], [3, 2], [5, 1], [7, 1]];
+    const cps = nodes.map(([i, j]) => nodePos(i, j));
+    const me = g.player.vehicle;
+    const rivals = [];
+    const colors = [0xff3ea5, 0x36f1ff, 0xffb000];
+    for (let k = 0; k < 3; k++) {
+      const car = new Car(g, 'vela', { x: me.x + (k - 1) * 3.2 + 0.1, z: me.z - 8 - k * 4, yaw: me.yaw, color: colors[k] });
+      car.driver = 'racer';
+      car.driverAI = new RacerDriver(car, cps, 0.86 + k * 0.05);
+      g.addVehicle(car);
+      rivals.push(car);
+    }
+    const A = (this.active = { def, time: 240, cp: 0, count: 3.5, rivals });
+    this.showCP(cps[0]);
+    A.update = (dt) => {
+      if (A.count > 0) {
+        A.count -= dt;
+        g.hud.center(A.count > 0.5 ? String(Math.ceil(A.count - 0.5)) : 'GO!');
+        if (A.count > 0.5) { me.ctl.throttle = 0; me.vx *= 0.9; me.vz *= 0.9; }
+        for (const r of rivals) { r.ctl.throttle = 0; r.ctl.handbrake = true; }
+        A.time = 240;
+        return;
+      }
+      for (const r of rivals) {
+        // light rubber-banding keeps the race close
+        const lead = r.driverAI.cp - A.cp;
+        r.driverAI.update(dt, g, lead > 0 ? 0.92 : lead < 0 ? 1.12 : 1);
+      }
+      const t = g.player.target();
+      if (g.player.vehicle !== me && g.player.mode !== 'car') { this.fail('You left your car'); return; }
+      const p = cps[A.cp];
+      if (Math.hypot(t.x - p.x, t.z - p.z) < 12) {
+        A.cp++;
+        g.audio?.checkpoint();
+        if (A.cp >= cps.length) {
+          const place = 1 + rivals.filter((r) => r.driverAI.cp >= cps.length).length;
+          const reward = [0, def.reward, Math.round(def.reward * 0.5), Math.round(def.reward * 0.25), 0][place];
+          if (place === 4) this.fail('You finished last');
+          else this.finish(`Finished ${['', '1st', '2nd', '3rd'][place]}`, reward);
+          return;
+        }
+        this.showCP(cps[A.cp]);
+      }
+      const ahead = rivals.filter((r) => r.driverAI.cp > A.cp || (r.driverAI.cp === A.cp && Math.hypot(r.x - p.x, r.z - p.z) < Math.hypot(t.x - p.x, t.z - p.z))).length;
+      g.hud.objective(`Race: checkpoint ${A.cp + 1}/${cps.length} · position ${ahead + 1}/4`);
+    };
+    A.cleanup = () => {
+      for (const r of rivals) { r.driverAI = null; r.driver = null; }
+      setTimeout(() => rivals.forEach((r) => g.removeVehicle(r)), 8000);
+      g.hud.objective('');
+    };
+  }
+
+  parcel(def) {
+    const g = this.game;
+    const pick = { x: -40 + 3.5, z: 160 };
+    const drop = nodePos(6, 0);
+    drop.x += 20; // the docks gate
+    const A = (this.active = { def, time: 90, stage: 1 });
+    g.police.crime('Hot parcel: the police are on to you', 2);
+    this.showCP(drop);
+    A.update = () => {
+      const t = g.player.target();
+      g.hud.objective(`Deliver the parcel to the docks gate · ${Math.ceil(A.time)} s`);
+      if (Math.hypot(t.x - drop.x, t.z - drop.z) < 10) this.finish('Parcel delivered', def.reward + Math.round(A.time) * 10);
+    };
+    A.cleanup = () => g.hud.objective('');
+    void pick;
+  }
+
+  sky(def) {
+    const g = this.game;
+    const rings = [
+      { x: 160, y: 30, z: 150 }, { x: 80, y: 55, z: 80 }, { x: 0, y: 90, z: 0 }, { x: -80, y: 70, z: -40 },
+      { x: -40, y: 45, z: -120 }, { x: 80, y: 35, z: -100 }, { x: 200, y: 25, z: -40 }, { x: 330, y: 20, z: 0 },
+      { x: 455, y: 34, z: 30 }, { x: 380, y: 50, z: 140 },
+    ];
+    for (let k = 0; k < rings.length; k++) {
+      const a = rings[k], b = rings[k + 1] || rings[k - 1];
+      rings[k].yaw = Math.atan2(b.x - a.x, b.z - a.z) + (k + 1 < rings.length ? 0 : Math.PI);
+    }
+    const A = (this.active = { def, time: 120, k: 0 });
+    this.showCP(rings[0], true);
+    A.update = () => {
+      const t = g.player.target();
+      const r = rings[A.k];
+      g.hud.objective(`Sky Tour: ring ${A.k + 1}/${rings.length} · ${Math.ceil(A.time)} s`);
+      if (g.player.mode !== 'heli') { this.fail('You left the helicopter'); return; }
+      if (Math.hypot(t.x - r.x, t.y - r.y, t.z - r.z) < 9.5) {
+        A.k++;
+        g.audio?.checkpoint();
+        if (A.k >= rings.length) { this.finish('Tour complete', def.reward + Math.round(A.time) * 15); return; }
+        this.showCP(rings[A.k], true);
+      }
+      this.gate.rotation.z = g.time * 0.5;
+    };
+    A.cleanup = () => g.hud.objective('');
+  }
+
+  getaway(def) {
+    const g = this.game;
+    const A = (this.active = { def, time: 120 });
+    g.police.crime('Getaway: lose the police!', 3);
+    A.update = () => {
+      g.hud.objective(`Lose the police · ${Math.ceil(A.time)} s`);
+      if (g.police.heat === 0) this.finish('Clean getaway', def.reward + Math.round(A.time) * 10);
+    };
+    A.cleanup = () => g.hud.objective('');
+  }
+}
+
+export { PIER };

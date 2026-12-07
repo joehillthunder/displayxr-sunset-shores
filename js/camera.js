@@ -1,0 +1,136 @@
+// The chase camera, plus the cinematic shots used by the attract (demo) mode.
+//
+// Stereo note: convergence follows the player (stage.focusDist = camera → player distance), so
+// whatever you control sits on the glass. The camera never clips inside a building: it slides in
+// toward the player when a wall is in the way.
+
+import * as THREE from 'three';
+import { clamp, lerp, angleDiff } from './util.js';
+
+const SHOTS = ['chase', 'front', 'roadside', 'aerial', 'chase', 'wheel', 'copter'];
+
+export class ChaseCam {
+  constructor(cam) {
+    this.cam = cam;
+    this.yaw = 0; // where the camera sits (behind the target)
+    this.pitch = 0.18;
+    this.orbit = 0; // user orbit offset
+    this.zoom = 1;
+    this.pos = new THREE.Vector3(0, 10, -10);
+    this.look = new THREE.Vector3();
+    this.shot = 0; this.shotT = 0;
+    this.fixed = new THREE.Vector3();
+    this.mode = 0; // 0 normal, 1 far, 2 near (C cycles)
+    this.shake = 0;
+  }
+
+  cycle() { this.mode = (this.mode + 1) % 3; }
+
+  update(dt, game, input) {
+    const p = game.player;
+    const t = p.target();
+    const ent = p.vehicle || p.person;
+    const look = input ? input.look() : { dx: 0, dy: 0, wheel: 0, recent: false };
+    this.orbit -= look.dx * 0.006;
+    this.pitch = clamp(this.pitch + look.dy * 0.004, -0.1, 1.2);
+    if (look.wheel) this.zoom = clamp(this.zoom * (look.wheel > 0 ? 1.12 : 0.89), 0.5, 2.6);
+    if (!look.recent) {
+      this.orbit *= Math.exp(-dt * (p.mode === 'foot' ? 0.4 : 2));
+      if (p.mode !== 'foot') this.pitch += ((p.mode === 'heli' ? 0.32 : 0.16) - this.pitch) * Math.min(1, dt * 1.5);
+    }
+
+    if (game.auto) return this.cinematic(dt, game, t, ent);
+
+    // where to sit
+    let dist, height, lookUp;
+    const modeK = [1, 1.6, 0.65][this.mode];
+    if (p.mode === 'car') {
+      const v = p.vehicle;
+      // look along the velocity when sliding or reversing slowly, otherwise behind the car
+      let head = v.yaw;
+      if (v.speed > 4 && v.vf < -2) head = Math.atan2(-v.vx, -v.vz) + Math.PI;
+      this.yaw += angleDiff(this.yaw, head) * Math.min(1, dt * 3.2);
+      dist = (6.6 + v.speed * 0.06) * this.zoom * modeK * (v.spec.van ? 1.2 : 1);
+      height = 1.4; lookUp = 1.1;
+    } else if (p.mode === 'heli') {
+      const h = p.vehicle;
+      this.yaw += angleDiff(this.yaw, h.yaw) * Math.min(1, dt * 2);
+      dist = (15 + h.speed * 0.12) * this.zoom * modeK;
+      height = 2.5; lookUp = 2.2;
+    } else {
+      const per = p.person;
+      const sp = Math.hypot(per.vx, per.vz);
+      if (sp > 0.5) this.yaw += angleDiff(this.yaw, per.yaw) * Math.min(1, dt * 1.2);
+      dist = 4.6 * this.zoom * modeK; height = 1.1; lookUp = 1.5;
+    }
+    const yaw = this.yaw + this.orbit;
+    const pitch = this.pitch;
+    const tx = t.x, ty = (t.y || 0) + lookUp, tz = t.z;
+    let cx = tx - Math.sin(yaw) * Math.cos(pitch) * dist;
+    let cz = tz - Math.cos(yaw) * Math.cos(pitch) * dist;
+    let cy = ty + Math.sin(pitch) * dist + height * 0.3;
+    // keep out of buildings: walk from the target outward
+    const steps = 12;
+    for (let s = 1; s <= steps; s++) {
+      const k = s / steps;
+      const x = lerp(tx, cx, k), z = lerp(tz, cz, k), y = lerp(ty, cy, k);
+      if (game.city.surfaceAt(x, z, 0.4) > y - 0.3) {
+        const kk = Math.max(0.15, (s - 1) / steps);
+        cx = lerp(tx, cx, kk); cz = lerp(tz, cz, kk); cy = lerp(ty, cy, kk) + (1 - kk) * 1.5;
+        break;
+      }
+    }
+    cy = Math.max(cy, game.city.groundAt(cx, cz) + 0.5, -0.4);
+    const k = Math.min(1, dt * (p.mode === 'heli' ? 5 : 9));
+    this.pos.lerp(new THREE.Vector3(cx, cy, cz), k);
+    this.look.set(tx, ty, tz);
+    this.apply(game, dt);
+  }
+
+  apply(game, dt) {
+    const sh = (game.fx?.shake || 0) * 0.35;
+    this.cam.position.copy(this.pos).add(new THREE.Vector3((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh));
+    this.cam.lookAt(this.look);
+    // speed widens the lens a touch
+    const v = game.player.vehicle;
+    const fov = 55 + (v && v.kind === 'car' ? clamp((v.speed - 15) / 45, 0, 1) * 9 : 0);
+    if (Math.abs(this.cam.fov - fov) > 0.05) { this.cam.fov += (fov - this.cam.fov) * Math.min(1, dt * 3); this.cam.updateProjectionMatrix(); }
+    game.stage.focusDist = clamp(this.cam.position.distanceTo(this.look), 2, 60);
+  }
+
+  /** Demo mode: cut between shots every few seconds. */
+  cinematic(dt, game, t, ent) {
+    this.shotT -= dt;
+    if (this.shotT <= 0) {
+      this.shot = (this.shot + 1) % SHOTS.length;
+      this.shotT = 6 + Math.random() * 3;
+      if (SHOTS[this.shot] === 'copter' && !game.police.heli) this.shot = 0;
+      if (SHOTS[this.shot] === 'roadside') {
+        // a fixed camera ahead of the car on the curb
+        const fx = Math.sin(ent.yaw), fz = Math.cos(ent.yaw);
+        this.fixed.set(t.x + fx * 45 + fz * 7, 1.3, t.z + fz * 45 - fx * 7);
+      }
+      this.snap = true;
+    }
+    const shot = SHOTS[this.shot];
+    const yaw = ent.yaw;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const ty = (t.y || 0) + 1;
+    let target = new THREE.Vector3(), look = new THREE.Vector3(t.x, ty, t.z);
+    const time = game.time;
+    if (shot === 'chase') target.set(t.x - fx * 8, ty + 2.4, t.z - fz * 8);
+    else if (shot === 'front') { target.set(t.x + fx * 7 - fz * 1.5, ty - 0.2, t.z + fz * 7 + fx * 1.5); }
+    else if (shot === 'roadside') target.copy(this.fixed);
+    else if (shot === 'aerial') { const a = time * 0.25; target.set(t.x + Math.cos(a) * 30, ty + 26, t.z + Math.sin(a) * 30); }
+    else if (shot === 'wheel') target.set(t.x - fz * 3.2 - fx * 1.5, ty - 0.45, t.z + fx * 3.2 - fz * 1.5);
+    else if (shot === 'copter') { const h = game.police.heli; target.set(h.x, h.y - 1, h.z); }
+    if (shot !== 'roadside' && shot !== 'copter') {
+      const g = game.city.surfaceAt(target.x, target.z, 0.5);
+      if (g > target.y - 0.5) target.y = g + 1;
+    }
+    if (this.snap) { this.pos.copy(target); this.snap = false; }
+    else this.pos.lerp(target, Math.min(1, dt * (shot === 'roadside' || shot === 'copter' ? 20 : 4)));
+    this.look.copy(look);
+    this.apply(game, dt);
+  }
+}
