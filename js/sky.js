@@ -311,9 +311,22 @@ export class Daylight {
     this.hour = (this.hour + dt * this.speed) % 24;
     this.apply();
     // the shadow camera follows the player
+    // Snap the shadow box to whole shadow-map texels (in light space), so shadow edges stay put
+    // as it follows the player instead of crawling and shimmering.
     const d = this.lightDir;
-    this.sun.position.set(focus.x + d.x * 300, Math.max(30, d.y * 300), focus.z + d.z * 300);
-    this.sun.target.position.set(focus.x, 0, focus.z);
+    const sc = this.sun.shadow.camera, size = this.sun.shadow.mapSize.x;
+    const texel = (sc.right - sc.left) / size;
+    const lz = this._lz || (this._lz = new THREE.Vector3());
+    const lx = this._lx || (this._lx = new THREE.Vector3());
+    const ly = this._ly || (this._ly = new THREE.Vector3());
+    lz.copy(d).normalize();
+    lx.set(0, 1, 0).cross(lz); if (lx.lengthSq() < 1e-6) lx.set(1, 0, 0); lx.normalize();
+    ly.copy(lz).cross(lx);
+    const fp = new THREE.Vector3(focus.x, 0, focus.z);
+    const u = Math.round(fp.dot(lx) / texel) * texel, v = Math.round(fp.dot(ly) / texel) * texel, w = fp.dot(lz);
+    fp.copy(lx).multiplyScalar(u).addScaledVector(ly, v).addScaledVector(lz, w);
+    this.sun.position.copy(fp).addScaledVector(lz, 300);
+    this.sun.target.position.copy(fp);
     this.sun.target.updateMatrixWorld();
     this.stars.position.set(focus.x, 0, focus.z);
     this.sky.position.set(focus.x, 0, focus.z);

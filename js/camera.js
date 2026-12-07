@@ -98,12 +98,22 @@ export class ChaseCam {
     game.stage.focusDist = clamp(this.cam.position.distanceTo(this.look), 2, 60);
   }
 
+  /** Demo mode: cut to a given shot now and hold it (used to frame the gadget showcase). */
+  forceShot(name, sec) {
+    const i = SHOTS.indexOf(name);
+    if (i < 0) return;
+    this.shot = (i - 1 + SHOTS.length) % SHOTS.length;
+    this.shotT = 0;
+    this.forceT = sec;
+  }
+
   /** Demo mode: cut between shots every few seconds. */
   cinematic(dt, game, t, ent) {
     this.shotT -= dt;
     if (this.shotT <= 0) {
       this.shot = (this.shot + 1) % SHOTS.length;
       this.shotT = 6 + Math.random() * 3;
+      if (this.forceT) { this.shotT = this.forceT; this.forceT = 0; }
       if (SHOTS[this.shot] === 'copter' && !game.police.heli) this.shot = 0;
       if (SHOTS[this.shot] === 'roadside') {
         // a fixed camera ahead of the car on the curb

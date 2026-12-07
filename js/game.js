@@ -6,6 +6,7 @@ import { City, ROADS, N, LANE, neighbours, nodePos, nearestNode, SEA_Y, EDGE } f
 import { Daylight } from './sky.js';
 import { Car, Heli, TRAFFIC_TYPES } from './vehicles.js';
 import { Person, Pedestrians, randomLook } from './people.js';
+import { Gadgets } from './gadgets.js';
 import { TrafficDriver, lanePose } from './ai.js';
 import { Police } from './police.js';
 import { FX } from './fx.js';
@@ -28,7 +29,7 @@ class Player {
   constructor(game) {
     this.game = game;
     // our hero: an original look (teal bomber, white tee, dark jeans)
-    this.person = new Person({ skin: 0xc68642, hair: 0x1a1110, top: 0x1f8a8a, bottom: 0x22283a, shoes: 0xffffff, h: 1.0, longHair: false });
+    this.person = new Person({ build: 'm', skin: 0xc68642, hair: 0x1a1110, eye: '#2a1a10', hairStyle: 'short', topType: 'jacket', top: 0x1f8a8a, inner: 0xffffff, bottomType: 'jeans', bottom: 0x22283a, shoes: 0xffffff, h: 1.02, stubble: true });
     this.mode = 'foot';
     this.vehicle = null;
     this.jumpV = 0;
@@ -197,6 +198,7 @@ export class Game {
     this.police = new Police(this);
     this.hud = new HUD(this);
     this.missions = new Missions(this);
+    this.gadgets = new Gadgets(this);
 
     // parked cars, police cruisers at HQ, helicopters on their pads
     const S = this.city.spawns;
@@ -394,10 +396,10 @@ export class Game {
     const a = [0, 0, 0, 0], b = [0, 0, 0, 0];
     for (let i = 0; i < V.length; i++) {
       const A = V[i];
-      if (A.kind !== 'car') continue;
+      if (A.kind !== 'car' || A.held) continue;
       for (let j = i + 1; j < V.length; j++) {
         const B = V[j];
-        if (B.kind !== 'car') continue;
+        if (B.kind !== 'car' || B.held) continue;
         if (Math.abs(A.x - B.x) > 7 || Math.abs(A.z - B.z) > 7) continue;
         A.circles(a); B.circles(b);
         for (let p = 0; p < 2; p++) for (let q = 0; q < 2; q++) {
@@ -449,6 +451,7 @@ export class Game {
     if (this.auto) this.updateAuto(dt);
 
     for (const v of this.vehicles) {
+      if (v.held) continue; // in a tractor beam or mid-air: the gadgets move it
       if (v.driverAI && v.driver !== 'cop' && v.driver !== 'racer' && !v.dead) v.driverAI.update(dt, this);
       if (!v.dead || v.kind === 'heli') v.update(dt, this.city);
       else if (v.kind === 'car') { v.vy = (v.vy || 0) - 18 * dt; v.y = Math.max(this.city.groundAt(v.x, v.z), v.y + v.vy * dt); }
@@ -458,6 +461,7 @@ export class Game {
     this.peds.update(dt, t0);
     this.police.update(dt);
     this.missions.update(dt);
+    this.gadgets.update(dt, this.busy ? null : input);
     if (!this.player.vehicle) this.player.person.animate(dt);
     this.player.person.sync();
     this.vehicleFX(dt);

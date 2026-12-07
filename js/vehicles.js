@@ -34,6 +34,7 @@ function paint(hex) {
   const k = 'p' + hex;
   return (MAT[k] ??= new THREE.MeshPhysicalMaterial({ color: hex, metalness: 0.45, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 }));
 }
+export const paintMaterial = (hex) => paint(hex);
 const glassMat = () => (MAT.glass ??= new THREE.MeshPhysicalMaterial({ color: 0x0c1218, metalness: 0.2, roughness: 0.04, clearcoat: 1 }));
 const trimMat = () => (MAT.trim ??= new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.55, metalness: 0.2 }));
 const chromeMat = () => (MAT.chrome ??= new THREE.MeshStandardMaterial({ color: 0xd8dade, roughness: 0.18, metalness: 1 }));
@@ -202,7 +203,7 @@ export function buildCarModel(type, color) {
   const body = new THREE.Group();
   g.add(body);
   const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; body.add(m); return m; };
-  add(G.paint, paint(color));
+  const paintMesh = add(G.paint, paint(color));
   add(G.glass, glassMat());
   add(G.trim, trimMat());
   add(G.chrome, chromeMat());
@@ -272,7 +273,7 @@ export function buildCarModel(type, color) {
     g.add(pivot);
     wheels.push({ pivot, spin, front: sz > 0 });
   }
-  return { group: g, body, wheels, head: head.material, tail: tail.material, extras, wheelR: rad, wheelbase: wb * 2 };
+  return { group: g, body, wheels, head: head.material, tail: tail.material, extras, wheelR: rad, wheelbase: wb * 2, paintMesh };
 }
 
 // ── car ─────────────────────────────────────────────────────────────────────────────────────
@@ -323,7 +324,9 @@ export class Car {
     const fx = this.fwdX, fz = this.fwdZ, rx = -fz, rz = fx;
     let vf = this.vx * fx + this.vz * fz;
     let vr = this.vx * rx + this.vz * rz;
-    const alive = this.health > 0 && this.driver;
+    // a stalled engine (the Shock Pulse) coasts with no power or steering for a few seconds
+    if (this.stall > 0) this.stall -= dt;
+    const alive = this.health > 0 && this.driver && !(this.stall > 0);
     let thr = alive ? clamp(c.throttle, -1, 1) : 0;
     this.braking = false;
     if (thr > 0) {
@@ -420,12 +423,12 @@ export class Car {
       w.pivot.rotation.y = w.front ? -this.steer : 0;
     }
     const night = this.game?.night ?? 0;
-    const lightsOn = this.driver && this.health > 0;
+    const lightsOn = this.driver && this.health > 0 && !(this.stall > 0 && Math.sin(t * 40) > -0.6);
     this.model.head.color.setScalar(lightsOn ? 0.8 + night * 4 : 0.35);
     this.model.tail.color.setRGB(this.braking ? 6 : lightsOn ? 0.9 + night * 2 : 0.3, 0.02, 0.03);
     const E = this.model.extras;
     if (E.red) {
-      const on = this.siren && this.health > 0;
+      const on = this.siren && this.health > 0 && !(this.stall > 0);
       const ph = Math.floor(t * 6 + this.id) % 2;
       E.red.color.setRGB(on && ph ? 9 : 0.3, 0.02, 0.02);
       E.blue.color.setRGB(0.02, 0.05, on && !ph ? 9 : 0.3);

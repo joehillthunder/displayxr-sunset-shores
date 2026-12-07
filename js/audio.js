@@ -266,6 +266,31 @@ export class Audio {
     o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + dur + 0.02);
   }
 
+  /** A pitch sweep from f0 to f1 Hz: rocket whistles, beams, meteors. */
+  sweep(f0, f1, dur, type = 'sine', v = 0.1) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + Math.min(0.05, dur * 0.2)); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + dur + 0.05);
+  }
+
+  /** Firework burst: a boom and a tail of crackle. */
+  pop() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.noiseHit(t, 0.7, 0.7, 'lowpass', 900, this.sfx);
+    for (let k = 0; k < 14; k++) this.noiseHit(t + 0.25 + Math.random() * 1.1, 0.08 + Math.random() * 0.1, 0.03, 'highpass', 5000, this.sfx);
+  }
+
+  splat() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.noiseHit(t, 0.3, 0.12, 'bandpass', 700, this.sfx);
+  }
+
   checkpoint() { this.blip(1046, 0.1); setTimeout(() => this.blip(1568, 0.16), 90); }
   heatUp() { this.blip(330, 0.2, 0.15); setTimeout(() => this.blip(262, 0.3, 0.15), 160); }
   cash() { [784, 988, 1175, 1568].forEach((f, k) => setTimeout(() => this.blip(f, 0.12, 0.1), k * 70)); }

@@ -166,6 +166,8 @@ varying vec4 vStyle;
 varying vec3 vWPos;
 varying vec3 vWNrm;
 float shHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+// filtered band [lo, hi] with edge softness w (cells per pixel): no stair-steps, no sparkle
+float shBand(float x, float lo, float hi, float w) { return smoothstep(lo - w, lo + w, x) * (1.0 - smoothstep(hi - w, hi + w, x)); }
 float shNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(shHash(i), shHash(i + vec2(1, 0)), f.x), mix(shHash(i + vec2(0, 1)), shHash(i + vec2(1, 1)), f.x), f.y);
@@ -180,30 +182,40 @@ float shNoise(vec2 p) {
   vec2 cell = vec2(along / colW, (vWPos.y - 0.2) / floorH);
   vec2 f = fract(cell);
   vec2 id = floor(cell);
-  float win = step(0.2, f.x) * step(f.x, 0.8) * step(0.28, f.y) * step(f.y, 0.86);
+  // Anti-aliasing: fw = how many window cells one pixel covers. Edges are filtered over that
+  // width, and far away (lod -> 1) every per-window detail (lit or dark, blinds, room, glass
+  // roughness) fades to its average, so distant towers glow evenly instead of sparkling, and
+  // the two eyes, which sample different pixels, see the same thing.
+  vec2 fw = fwidth(cell);
+  float wx = clamp(fw.x * 0.75, 0.002, 0.25), wy = clamp(fw.y * 0.75, 0.002, 0.25);
+  float lod = smoothstep(0.08, 0.35, max(fw.x, fw.y));
   vec4 wr = vec4(0.2, 0.8, 0.28, 0.86);
-  if (kind > 0.5 && kind < 1.5) { win = step(0.04, f.x) * step(f.y, 0.9); wr = vec4(0.04, 1.0, 0.0, 0.9); }
-  if (kind > 2.5) { win = step(0.45, f.y) * step(f.y, 0.7) * step(0.1, f.x) * step(f.x, 0.9) * step(0.5, fract(id.y * 0.5)); wr = vec4(0.1, 0.9, 0.45, 0.7); }
+  if (kind > 0.5 && kind < 1.5) wr = vec4(0.04, 1.0, 0.0, 0.9);
+  if (kind > 2.5) wr = vec4(0.1, 0.9, 0.45, 0.7);
   float store = (kind < 1.5 && vWPos.y < floorH * 1.05) ? 1.0 : 0.0;
-  if (store > 0.5) { win = step(0.06, f.x) * step(f.x, 0.94) * step(0.1, f.y) * step(f.y, 0.85); wr = vec4(0.06, 0.94, 0.1, 0.85); }
-  win *= side;
-  // mullions: a vertical bar in punched windows, a grid on curtain walls
+  if (store > 0.5) wr = vec4(0.06, 0.94, 0.1, 0.85);
+  float win = shBand(f.x, wr.x, wr.y, wx) * shBand(f.y, wr.z, wr.w, wy);
+  if (kind > 0.5 && kind < 1.5 && store < 0.5) win = smoothstep(0.04 - wx, 0.04 + wx, f.x) * (1.0 - smoothstep(0.9 - wy, 0.9 + wy, f.y));
+  float winFrac = (wr.y - wr.x) * (wr.w - wr.z);
+  if (kind > 2.5) { win *= step(0.5, fract(id.y * 0.5)); winFrac *= 0.5; }
+  win = mix(win, winFrac, lod) * side;
+  // mullions: a vertical bar in punched windows, a grid on curtain walls (gone when sub-pixel)
   float mull = 0.0;
-  if (kind < 0.5 && store < 0.5) mull = 1.0 - step(0.012, abs(f.x - 0.5));
-  if (kind > 0.5 && kind < 1.5) mull = max(1.0 - step(0.008, abs(f.x - 0.52)), 1.0 - step(0.012, abs(f.y - 0.45)));
-  win *= 1.0 - mull;
+  if (kind < 0.5 && store < 0.5) mull = 1.0 - smoothstep(0.012 - wx, 0.012 + wx, abs(f.x - 0.5));
+  if (kind > 0.5 && kind < 1.5) mull = max(1.0 - smoothstep(0.008 - wx, 0.008 + wx, abs(f.x - 0.52)), 1.0 - smoothstep(0.012 - wy, 0.012 + wy, abs(f.y - 0.45)));
+  win *= 1.0 - mull * (1.0 - lod);
 
   // ── walls: tone variation, street grime, streaks under sills, darker ledges
   float bigN = shNoise(vWPos.xz * 0.05 + vWPos.y * 0.03);
   float smallN = shNoise(vec2(along * 1.7, vWPos.y * 0.25));
   diffuseColor.rgb *= 0.9 + 0.18 * bigN;
   diffuseColor.rgb *= mix(0.78, 1.0, smoothstep(0.0, 3.5, vWPos.y));
-  float streak = side * (1.0 - win) * smoothstep(0.28, 0.0, f.y) * step(wr.x, f.x) * step(f.x, wr.y) * smallN;
+  float streak = side * (1.0 - win) * smoothstep(0.28, 0.0, f.y) * shBand(f.x, wr.x, wr.y, wx) * smallN * (1.0 - lod);
   diffuseColor.rgb *= 1.0 - streak * 0.22;
-  float ledge = side * (1.0 - step(0.05, f.y)) * step(kind, 1.5) * (1.0 - store);
+  float ledge = side * (1.0 - smoothstep(0.05 - wy, 0.05 + wy, f.y)) * step(kind, 1.5) * (1.0 - store) * (1.0 - lod * 0.6);
   diffuseColor.rgb *= 1.0 - ledge * 0.35;
   // a soft shadow line under each lintel: the glass sits back in the wall
-  float recess = win * smoothstep(wr.w - 0.06, wr.w, f.y);
+  float recess = win * smoothstep(wr.w - 0.06, wr.w, f.y) * (1.0 - lod);
   if (side < 0.5 && wn.y > 0.5) diffuseColor.rgb *= 0.55;
   roughnessFactor = mix(roughnessFactor, roughnessFactor * (0.85 + 0.3 * smallN), 1.0 - win);
 
@@ -256,6 +268,11 @@ float shNoise(vec2 p) {
   vec3 blindIn = mix(blindC * 0.22, blindC * lampC * lampK * lit * 0.9 + blindC * 0.01, uNight);
   interior = mix(interior, blindIn, blind);
   interior *= 1.0 - recess * 0.5;
+  // far away: the average of a wall of rooms, some lit and some dark
+  vec3 farLamp = (kind > 0.5 && kind < 1.5) ? vec3(0.85, 0.9, 1.0) : vec3(1.0, 0.8, 0.55);
+  vec3 interiorFar = mix(wallC * 0.05, farLamp * 0.55 * litShare + vec3(0.004), uNight);
+  if (store > 0.5) interiorFar = mix(vec3(0.03), vec3(1.0, 0.82, 0.6) * 0.5, uNight);
+  interior = mix(interior, interiorFar, lod);
   if (kind > 0.5 && kind < 1.5) interior *= mix(0.45, 0.8, uNight); // tinted office glass
 
   // shopfronts: bright display interiors
@@ -268,7 +285,7 @@ float shNoise(vec2 p) {
   float fres = pow(1.0 - clamp(dot(-V, wn), 0.0, 1.0), 4.0);
   vec3 glass = mix(vec3(0.03, 0.04, 0.05), vec3(0.06, 0.09, 0.12), kind > 0.5 && kind < 1.5 ? 1.0 : 0.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, glass, win);
-  roughnessFactor = mix(roughnessFactor, 0.03 + 0.09 * fract(r * 31.7), win);
+  roughnessFactor = mix(roughnessFactor, mix(0.03 + 0.09 * fract(r * 31.7), 0.08, lod), win);
   metalnessFactor = mix(metalnessFactor, 0.85, win);
   totalEmissiveRadiance += win * interior * (1.0 - 0.8 * fres);
 }`);
@@ -352,6 +369,8 @@ void main() {
   gl_FragColor = vec4(uColor * a * uK * vFade, 1.0);
 }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide,
+    // ground decals: pull them toward the camera in depth so they never z-fight the road far away
+    polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6,
   });
 }
 
@@ -733,7 +752,7 @@ export class City {
     m.position.set(x, y, z);
     m.rotation.y = rotY;
     this.root.add(m);
-    this.neons.push({ mat, base: new THREE.Color(1, 1, 1), day: 0.55, flicker: this.r() < 0.2 });
+    this.neons.push({ mat, base: new THREE.Color(1, 1, 1), day: 0.55 });
   }
 
   addBoard(text, bg, fg, x, y, z, rotY, w, h) {
@@ -993,7 +1012,7 @@ export class City {
     const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.18, 0.9).translate(0, 6.92, 2.5), neonMaterial(), L.length);
     const gt = T.glowTexture();
     const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: gt, color: 0xffc27a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), L.length);
+      new THREE.MeshBasicMaterial({ map: gt, color: 0xffc27a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }), L.length);
     L.forEach((l, i) => {
       const yaw = Math.atan2(l.ax, l.az);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
@@ -1008,7 +1027,7 @@ export class City {
     this.neons.push({ mat: heads.material, base: new THREE.Color(1, 1, 1), day: 0.15 });
     this.nightFades.push({ mat: pools.material, prop: 'opacity', max: 0.55 });
     // wet-road reflections of the lamp heads
-    const streaks = new THREE.InstancedMesh(streakGeometry(), streakMaterial(0xffc27a, 16, 1.6), L.length);
+    const streaks = new THREE.InstancedMesh(streakGeometry(), streakMaterial(0xffc27a, 14, 1.2), L.length);
     L.forEach((l, i) => streaks.setMatrixAt(i, new THREE.Matrix4().makeTranslation(l.x + l.ax * 2.5, 0.05, l.z + l.az * 2.5)));
     streaks.frustumCulled = false;
     this.root.add(streaks);
@@ -1178,17 +1197,17 @@ uniform float uSeaT;`)
     this.uNight.value = night;
     // the streets dry a little in daylight and glisten after dark
     this.uWet.value = 0.35 + 0.65 * night;
-    for (const m of this.streakMats || []) m.uniforms.uK.value = night * 1.4 * this.uWet.value;
+    for (const m of this.streakMats || []) m.uniforms.uK.value = night * 0.9 * this.uWet.value;
     this.signalT -= dt;
     if (this.signals && this.signalT <= 0) { this.signalT = 0.25; this.updateSignals(t); }
     for (const n of this.neons) {
       const f = n.day + (1 - n.day) * night;
       let v = f * (0.6 + 2.2 * night);
-      if (n.flicker && night > 0.3 && Math.sin(t * 23) * Math.sin(t * 7.1) > 0.85) v *= 0.15;
       n.mat.color.copy(n.base).multiplyScalar(v);
     }
     for (const f of this.nightFades) f.mat[f.prop] = f.max * night;
-    if (this.blink) this.blink.color.setScalar(Math.sin(t * 3) > 0.4 ? 3 : 0.1);
+    // aviation lights: a slow, soft pulse (a hard on/off strobe read as flicker, worse with bloom)
+    if (this.blink) this.blink.color.setScalar(0.35 + 1.6 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.6), 3));
     // observation wheel
     const a = t * 0.06;
     this.wheel.rotation.x = a;

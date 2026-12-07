@@ -8,6 +8,7 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
 - **Original IP only.** The user asked for "GTA 6"; this is an original game in that genre. Never use
   names, characters, logos, map, art, music or UI from Rockstar games (no "Vice City", "Leonida", "Wasted",
   "Busted", wanted *stars*, pricedown-style logos, etc.). The repo is public.
+- **Gadgets, not guns.** Cartoon chaos only: no blood, knocked-down people get up. Keep it booth-friendly.
 - **No build step.** Plain ES modules; three 0.161 (+ `three/addons/`) and `@displayxr/inline3d` 1.45.1
   from jsDelivr via the import map in `index.html`. No asset files: everything is procedural.
 - **Deploy = push to `main`** (Pages from the main root, `.nojekyll`; the gh token lacks `workflow` scope).
@@ -24,7 +25,8 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
 | `js/vehicles.js` | `CARS` specs, extruded car models, `Car` arcade physics (world-frame velocity, grip → drifts), `Heli` |
 | `js/ai.js` | `steerTo`, `TrafficDriver` (right-hand lanes, random turns), `PoliceDriver`, `RacerDriver` |
 | `js/police.js` | Heat 0–5, spawn/despawn cruisers, police heli + searchlight, line-of-sight search timer, arrest meter |
-| `js/people.js` | Jointed `Person`, `Pedestrians` (sidewalk loops, flee, knocked down then get up) |
+| `js/people.js` | Jointed `Person` (lathed torso/pelvis, tapered limbs, painted canvas faces, 8 hairstyles, layered clothes, gait), `Pedestrians` (sidewalk loops, flee, knocked down then get up) |
+| `js/gadgets.js` | 5 gadgets (fireworks, paint, gravity gun, shock pulse, meteor flare), keys 1–5/Tab + G; demo-mode showcase every 11 s |
 | `js/missions.js` | Marker beams; race, parcel, sky tour, getaway |
 | `js/fx.js` | Point-sprite pools (sparks, smoke, fire, explosion), skid marks, explosion light |
 | `js/camera.js` | Chase camera (sets `stage.focusDist`), cinematic shots for `?auto` |
@@ -41,7 +43,10 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
   as 1.25 / exposure, so it tracks scene-referred light (day exposure is ~0.5).
 - `sky.js` patches three's fog chunks globally (ray-length haze, height falloff, sun scattering) via
   shared plain-object uniforms `fogSun`/`fogSunCol`; any new built-in material picks it up.
-- Facades (`facadeMaterial`) do interior mapping in the fragment shader; roads use `wetRoad` (uWet).
+- Facades (`facadeMaterial`) do interior mapping in the fragment shader, anti-aliased with `fwidth`: far windows fade
+  to their average (`lod`) so towers don't sparkle; keep that when adding facade detail. Roads use `wetRoad` (uWet).
+- Shadow camera is snapped to texels (sky.js); ground decals use polygonOffset; no strobing lights (read as flicker).
+- Held/thrown cars set `v.held`: the game loop and car-car collisions skip them, gadgets.js moves them.
 - Demo mode (`game.auto`): police tail instead of ramming, no arrests, crimes ignored except `Demo…`.
 
 ## Testing
@@ -52,4 +57,6 @@ headless Chrome over CDP. Software GL (swiftshader) only renders a few fps, so t
 
 - Chase: `?auto&freeze&time=21.5` then `simulate(60)`; heat should hold 2–3, cops tail at ~10 m.
 - Heli: enter the heliport heli, override `game.input.heli`, `simulate()`; it should climb and fly.
+- Gadgets: `?auto&freeze&time=21.5`, `simulate(62)` runs all five showcases (fireworks ~11 s, paint ~20, gravity ~31,
+  pulse ~42, meteor ~53); check `gadgets.splatNext`, cars with `stall > 0`, peds with `down > 0`.
 - Race: put the car at the pink marker (276.5, −152), `missions.tryStart()`, rivals' `driverAI.cp` rises.

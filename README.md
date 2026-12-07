@@ -32,4 +32,8 @@ a cloud layer that catches the sunset, sculpted cars with smooth shading, spoked
 working traffic signals, a film grade and, on Ultra (the default), ground-truth ambient occlusion
 and a 4K shadow map. Ultra runs woven at ~60 fps on the 32" 8K panel's demo PC.
 
+Gadgets (1–5 or Tab to pick, G to use): Firework Launcher, Paint Blaster (repaints cars), Gravity
+Gun (grab a car, throw it), Shock Pulse (stalls cars, knocks people over), Meteor Flare. Demo mode
+shows each one off during the chase.
+
 URL params: `?play`, `?auto`, `?time=0..24`, `?freeze`, `?heat=0..5`, `?quality=ultra|high|medium|low`, `?mono`, `?depth=0..2`, `?seed=n`.

@@ -101,6 +101,21 @@ export class HUD {
       E.healthFill.style.width = clamp(v.health, 0, 100) + '%';
       E.healthFill.style.background = v.health > 50 ? '#7cff6b' : v.health > 25 ? '#ffb000' : '#ff3b3b';
     } else { E.speed.textContent = ''; E.veh.textContent = ''; E.health.style.display = 'none'; }
+    // gadget
+    const G = g.gadgets?.current;
+    if (G) {
+      const key = G.id + (g.gadgets.held ? 'h' : '');
+      if (key !== this.lastGadget) {
+        this.lastGadget = key;
+        const el = document.getElementById('gadget');
+        el.style.color = G.color;
+        el.innerHTML = '';
+        el.append(`${g.gadgets.sel + 1} · ${G.name}`);
+        const sm = document.createElement('small');
+        sm.textContent = g.gadgets.held ? 'G · throw it' : g.auto ? 'gadget showcase' : 'G · use   1–5 · switch';
+        el.append(sm);
+      }
+    }
     // arrest meter
     E.bust.style.display = P.bust > 0.02 ? '' : 'none';
     E.bustFill.style.width = P.bust * 100 + '%';

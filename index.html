@@ -47,6 +47,8 @@
   .badge { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5); background: rgba(0,0,0,.3); }
   .badge.on { background: radial-gradient(circle at 35% 35%, #fff, #ff3b3b 45%, #2b5bff 100%); border-color: #fff; box-shadow: 0 0 12px #ff3b3b; }
   .badge.blink { opacity: .35; }
+  #gadget { position: absolute; right: 26px; bottom: 150px; text-align: right; font: 700 15px 'Segoe UI', sans-serif; text-shadow: 0 2px 6px #000; letter-spacing: .02em; }
+  #gadget small { display: block; font-weight: 500; opacity: .75; font-size: 12px; }
   #vehbox { position: absolute; right: 26px; bottom: 26px; text-align: right; }
   #speed { font: 800 56px 'Segoe UI', sans-serif; text-shadow: 0 3px 10px rgba(0,0,0,.7); line-height: 1; }
   #speed small { font-size: 18px; font-weight: 600; opacity: .8; }
@@ -125,6 +127,7 @@
     <div><h4>Helicopter</h4><kbd>Space</kbd>/<kbd>Shift</kbd> up/down · <kbd>W</kbd>/<kbd>S</kbd> fly<br><kbd>A</kbd>/<kbd>D</kbd> turn · <kbd>Q</kbd>/<kbd>E</kbd> strafe</div>
     <div><h4>Missions</h4>Drive into a light beam, press <kbd>E</kbd></div>
     <div><h4>Camera</h4>Drag to look · wheel zoom · <kbd>C</kbd> distance</div>
+    <div><h4>Gadgets</h4><kbd>1</kbd>–<kbd>5</kbd> / <kbd>Tab</kbd> pick · <kbd>G</kbd> use<br>fireworks · paint · gravity · pulse · meteor</div>
     <div><h4>Other</h4><kbd>T</kbd> time of day · <kbd>Esc</kbd> menu · gamepad OK</div>
   </div>
 </div>
@@ -135,6 +138,7 @@
   <div id="clock"></div>
   <div id="topright"><div id="money">$0</div><div id="heat"></div></div>
   <div id="mode"></div>
+  <div id="gadget"></div>
   <div id="vehbox"><div id="speed"></div><div id="veh"></div><div id="health"><div id="health-fill"></div></div></div>
   <div id="objective" style="display:none"></div>
   <div id="toasts"></div>
