@@ -22,7 +22,10 @@ import { clamp } from './util.js';
 
 const MIN_CONVERGENCE = 0.6; // metres; comfort floor for the zero-disparity plane
 const POP = 1.0; // convergence = camera-to-player distance: the car sits on the glass, the city recedes
-const MAX_EYE_W = 2560; // per-eye backing-store cap: an 8K panel's ~3700 px eyes are more than the weave shows
+const MAX_EYE_W = 3840; // per-eye backing-store cap: native for an 8K panel's eyes (7680 / 2)
+// Dynamic resolution: when the frame rate sags the per-eye size steps down (never below this
+// fraction of the cap) and climbs back when there is headroom, so ultra stays smooth.
+const RES_MIN = 0.62, RES_LOW_FPS = 33, RES_HIGH_FPS = 52, RES_STEP = 0.08, RES_EVERY = 3;
 
 /**
  * Film grade, run on the display-referred image after tone mapping: a gentle S-curve, teal
@@ -37,18 +40,34 @@ const GradeShader = {
     uShadow: { value: new THREE.Vector3(-0.012, 0.01, 0.03) },
     uHigh: { value: new THREE.Vector3(0.035, 0.012, -0.025) },
     uVignette: { value: 0.28 },
+    uSharp: { value: 0.0 },
+    uTexel: { value: new THREE.Vector2(1 / 1920, 1 / 1080) },
   },
   vertexShader: /* glsl */`
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */`
 uniform sampler2D tDiffuse;
-uniform float uContrast, uSat, uVignette;
+uniform float uContrast, uSat, uVignette, uSharp;
 uniform vec3 uShadow, uHigh;
+uniform vec2 uTexel;
 varying vec2 vUv;
 void main() {
   vec4 t = texture2D(tDiffuse, vUv);
   vec3 c = clamp(t.rgb, 0.0, 1.0);
+  if (uSharp > 0.0) {
+    // contrast-adaptive sharpening (CAS-style): crisper edges and texture without ringing,
+    // weaker where local contrast is already high
+    vec3 n = clamp(texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb, 0.0, 1.0);
+    vec3 s = clamp(texture2D(tDiffuse, vUv - vec2(0.0, uTexel.y)).rgb, 0.0, 1.0);
+    vec3 e = clamp(texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb, 0.0, 1.0);
+    vec3 w = clamp(texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb, 0.0, 1.0);
+    vec3 mn = min(c, min(min(n, s), min(e, w)));
+    vec3 mx = max(c, max(max(n, s), max(e, w)));
+    vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-4), 0.0, 1.0));
+    vec3 k = -amp * mix(0.125, 0.2, uSharp);
+    c = clamp((c + (n + s + e + w) * k) / (1.0 + 4.0 * k), 0.0, 1.0);
+  }
   c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c += uShadow * (1.0 - smoothstep(0.0, 0.45, l)) + uHigh * smoothstep(0.45, 1.0, l);
@@ -74,6 +93,9 @@ export class Stage {
     this.onTick = () => {};
     this.onModeChange = () => {};
     this.frames = 0;
+    this.resScale = 1;
+    this.adaptive = true;
+    this.fpsAcc = 0; this.fpsN = 0;
 
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }));
     // pixelRatio MUST be 1: layer.getViewport() reports backing-store pixels, and three would
@@ -169,7 +191,7 @@ export class Stage {
     let w = Math.max(1, Math.round((this.canvas.clientWidth || 960) * dpr));
     let h = Math.max(1, Math.round((this.canvas.clientHeight || 540) * dpr));
     // Both axes by one factor, so the eye split stays at exactly half the buffer.
-    const s = Math.min(1, (this.maxEyeW || MAX_EYE_W) / w);
+    const s = Math.min(1, ((this.maxEyeW || MAX_EYE_W) * this.resScale) / w);
     w = Math.floor(w * s);
     h = Math.floor(h * s);
     // Woven: a DOUBLE-WIDTH side-by-side store (left eye | right eye) in the same CSS box.
@@ -183,8 +205,29 @@ export class Stage {
     const now = performance.now();
     const dt = this.last ? Math.min(0.05, (now - this.last) / 1000) : 1 / 60;
     this.last = now;
+    this.adaptRes(now);
     this.onTick(dt);
     this.frames++;
+  }
+
+  /** Dynamic resolution: average the real frame time over a few seconds, then step the eye size. */
+  adaptRes(now) {
+    // skip the first seconds: shader compiles and texture uploads make loading look slow
+    if (!this.adaptive || !this.fpsT0 || this.frames < 300) { this.fpsT0 = now; this.fpsN = 0; return; }
+    this.fpsN++;
+    const span = (now - this.fpsT0) / 1000;
+    if (span < RES_EVERY) return;
+    const fps = this.fpsN / span;
+    this.fpsT0 = now; this.fpsN = 0;
+    if (document.hidden) return;
+    let next = this.resScale;
+    if (fps < RES_LOW_FPS) next = Math.max(RES_MIN, next - (fps < 24 ? 2 : 1) * RES_STEP);
+    else if (fps > RES_HIGH_FPS) next = Math.min(1, next + RES_STEP / 2);
+    if (Math.abs(next - this.resScale) > 1e-3) {
+      this.resScale = next;
+      this.sizeToCanvas();
+      console.info(`[shores] res ${Math.round(next * 100)}% fps=${fps.toFixed(1)} buffer=${this.canvas.width}x${this.canvas.height}`);
+    }
   }
 
   xrFrame(views, layer) {
@@ -246,7 +289,11 @@ export class Stage {
     this.bloomPass.strength = P.strength;
     this.bloomPass.radius = P.radius;
     this.bloomPass.threshold = P.threshold;
-    if (this.gradePass && P.gradeU) for (const k in P.gradeU) this.gradePass.uniforms[k].value = P.gradeU[k];
+    if (this.gradePass) {
+      if (P.gradeU) for (const k in P.gradeU) this.gradePass.uniforms[k].value = P.gradeU[k];
+      this.gradePass.uniforms.uSharp.value = P.sharpen ?? 0;
+      this.gradePass.uniforms.uTexel.value.set(1 / vp.width, 1 / vp.height);
+    }
     this.renderPass.camera = camera;
     if (this.aoPass) this.aoPass.camera = camera;
     this.composer.render();

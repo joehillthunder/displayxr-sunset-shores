@@ -18,10 +18,10 @@ import { STATIONS } from './audio.js';
 // ultra adds ambient occlusion, a wider 4K shadow map and denser streets on top of high's
 // clouds, film grade and atmospheric haze
 const QUALITY = {
-  ultra: { shadow: 4096, span: 110, bloom: true, ao: true, grade: true, clouds: true, eye: 2560, traffic: 28 },
-  high: { shadow: 2048, span: 80, bloom: true, ao: false, grade: true, clouds: true, eye: 2560, traffic: 24 },
-  medium: { shadow: 1024, span: 70, bloom: true, ao: false, grade: true, clouds: true, eye: 1920, traffic: 18 },
-  low: { shadow: 0, span: 70, bloom: false, ao: false, grade: false, clouds: false, eye: 1280, traffic: 12 },
+  ultra: { shadow: 4096, span: 110, bloom: true, ao: true, grade: true, clouds: true, eye: 3840, traffic: 28, sharpen: 0.6 },
+  high: { shadow: 2048, span: 80, bloom: true, ao: false, grade: true, clouds: true, eye: 3200, traffic: 24, sharpen: 0.5 },
+  medium: { shadow: 1024, span: 70, bloom: true, ao: false, grade: true, clouds: true, eye: 2560, traffic: 18, sharpen: 0.4 },
+  low: { shadow: 0, span: 70, bloom: false, ao: false, grade: false, clouds: false, eye: 1600, traffic: 12 },
 };
 
 // ── player ──────────────────────────────────────────────────────────────────────────────────
@@ -174,6 +174,10 @@ export class Game {
     this.input = input;
     this.quality = QUALITY[opts.quality] ? opts.quality : 'ultra';
     this.Q = QUALITY[this.quality];
+    this.Q = { ...this.Q };
+    if (opts.eye > 0) this.Q.eye = opts.eye;
+    if (opts.noao) this.Q.ao = false;
+    if (opts.msaa >= 0) this.Q.msaa = opts.msaa;
     this.auto = !!opts.auto;
     this.time = 0;
     this.money = 500;
@@ -183,8 +187,9 @@ export class Game {
     this.r = rng(opts.seed || 7);
 
     stage.maxEyeW = this.Q.eye;
+    stage.resScale = 1; // a new tier starts at its full size; dynamic resolution takes it from there
     stage.sizeToCanvas();
-    stage.post = { enabled: this.Q.bloom, ao: this.Q.ao, grade: this.Q.grade, strength: 0.45, radius: 0.5, threshold: 1.1, samples: 4 };
+    stage.post = { enabled: this.Q.bloom, ao: this.Q.ao, grade: this.Q.grade, strength: 0.45, radius: 0.5, threshold: 1.1, samples: this.Q.msaa ?? 4, sharpen: this.Q.sharpen ?? 0 };
     stage.renderer.shadowMap.enabled = this.Q.shadow > 0;
 
     this.city = new City(this.scene, { seed: opts.seed || 7, quality: this.quality });

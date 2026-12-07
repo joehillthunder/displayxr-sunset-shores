@@ -23,6 +23,10 @@ const opts = {
   freezeTime: P.has('freeze'),
   heat: P.has('heat') ? parseInt(P.get('heat'), 10) : 0,
   seed: P.has('seed') ? parseInt(P.get('seed'), 10) : 7,
+  // tuning overrides for panel tests: ?eye=3200 (per-eye width cap), ?msaa=2, ?noao
+  eye: P.has('eye') ? parseInt(P.get('eye'), 10) : 0,
+  msaa: P.has('msaa') ? parseInt(P.get('msaa'), 10) : -1,
+  noao: P.has('noao'),
 };
 
 let game = null;
@@ -80,6 +84,7 @@ addEventListener('keydown', (e) => {
 // ── start ───────────────────────────────────────────────────────────────────────────────────
 (async () => {
   boot();
+  if (P.has('fixedres')) stage.adaptive = false; // pin the tier's full resolution (benchmarks)
   if (P.has('mono')) { stage.monoLoop(); }
   else {
     const r = await stage.start();

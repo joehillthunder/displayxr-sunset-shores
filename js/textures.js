@@ -11,7 +11,7 @@ function canvas(w, h) {
   return [c, c.getContext('2d')];
 }
 
-function tex(c, { repeat = [1, 1], srgb = true, aniso = 8 } = {}) {
+function tex(c, { repeat = [1, 1], srgb = true, aniso = 16 } = {}) {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repeat[0], repeat[1]);
@@ -20,86 +20,148 @@ function tex(c, { repeat = [1, 1], srgb = true, aniso = 8 } = {}) {
   return t;
 }
 
-/** Speckle noise over a base colour: the grain that keeps flat surfaces from looking plastic. */
-function grain(g, w, h, base, amt, seed, count = w * h * 0.25) {
+/** Ground textures are painted at this size (px); coordinates below are in a 256 grid × K. */
+const S = 1024, K = S / 256;
+
+/**
+ * Grain over a base colour: per-pixel aggregate (fine speckle plus 2–3 px stones), then soft
+ * stains and wear blotches drawn wrapped across the edges so the tile repeats without seams.
+ */
+function grain(g, w, h, base, amt, seed) {
   g.fillStyle = base; g.fillRect(0, 0, w, h);
-  const r = rng(seed);
-  for (let i = 0; i < count; i++) {
-    const v = (r() - 0.5) * amt;
-    g.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`;
-    g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2);
+  const img = g.getImageData(0, 0, w, h), d = img.data, r = rng(seed);
+  for (let i = 0; i < w * h; i++) {
+    const v = (r() - 0.5) * amt * 230;
+    d[i * 4] += v; d[i * 4 + 1] += v; d[i * 4 + 2] += v;
+  }
+  // stones: small lighter and darker clumps
+  for (let n = 0; n < w * h / 60; n++) {
+    const x = Math.floor(r() * w), y = Math.floor(r() * h), sz = 1 + Math.floor(r() * 3), v = (r() - 0.45) * amt * 260;
+    for (let yy = 0; yy < sz; yy++) for (let xx = 0; xx < sz; xx++) {
+      const i = (((y + yy) % h) * w + ((x + xx) % w)) * 4;
+      d[i] += v; d[i + 1] += v; d[i + 2] += v;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  for (let n = 0; n < (w * h) / 9000; n++) {
+    const x = r() * w, y = r() * h, rad = (10 + r() * 45) * (w / 256);
+    const dark = r() < 0.65, a = 0.04 + r() * 0.08;
+    for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) {
+      if (x + ox + rad < 0 || x + ox - rad > w || y + oy + rad < 0 || y + oy - rad > h) continue;
+      const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rad);
+      gr.addColorStop(0, dark ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a * 0.6})`);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+    }
   }
 }
 
 // ── roads ───────────────────────────────────────────────────────────────────────────────────
 /** One 14 m road cross-section (u across), 10 m long (v along): two lanes, double yellow, edges. */
 export function asphaltTexture() {
-  const [c, g] = canvas(256, 256);
-  grain(g, 256, 256, '#34373c', 0.22, 11);
-  // tyre polish in each lane
-  g.fillStyle = 'rgba(0,0,0,0.12)';
-  for (const x of [46, 82, 174, 210]) g.fillRect(x - 8, 0, 16, 256);
-  // cracks / patches
-  const r = rng(5);
-  g.strokeStyle = 'rgba(15,15,18,0.5)'; g.lineWidth = 1;
-  for (let i = 0; i < 9; i++) {
-    g.beginPath(); let x = r() * 256, y = r() * 256; g.moveTo(x, y);
-    for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 30; y += r() * 18; g.lineTo(x, y); }
-    g.stroke();
+  const [c, g] = canvas(S, S);
+  grain(g, S, S, '#34373c', 0.22, 11);
+  g.setTransform(K, 0, 0, K, 0, 0);
+  // tyre polish in each lane, soft-edged
+  for (const x of [46, 82, 174, 210]) {
+    const gr = g.createLinearGradient(x - 10, 0, x + 10, 0);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.14)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(x - 10, 0, 20, 256);
   }
-  // edge lines
-  g.fillStyle = '#d9d6cc';
-  g.fillRect(14, 0, 4, 256); g.fillRect(238, 0, 4, 256);
-  // double yellow centre
-  g.fillStyle = '#e2b437';
-  g.fillRect(122, 0, 4, 256); g.fillRect(130, 0, 4, 256);
+  // oil drips down the middle of each lane
+  const r = rng(5);
+  for (let i = 0; i < 40; i++) {
+    const x = [64, 192][i % 2] + (r() - 0.5) * 10, y = r() * 256, rad = 1.5 + r() * 4;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, 'rgba(10,8,6,0.35)'); gr.addColorStop(1, 'rgba(10,8,6,0)');
+    g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  // cracks, with sealed tar strips over some
+  for (let i = 0; i < 12; i++) {
+    let x = r() * 256, y = r() * 256;
+    const pts = [[x, y]];
+    for (let k = 0; k < 7; k++) { x += (r() - 0.5) * 26; y += r() * 16; pts.push([x, y]); }
+    const sealed = r() < 0.4;
+    g.strokeStyle = sealed ? 'rgba(12,12,14,0.55)' : 'rgba(8,8,10,0.7)'; g.lineWidth = sealed ? 2.2 : 0.5;
+    g.beginPath(); pts.forEach(([a, b], k) => (k ? g.lineTo(a, b) : g.moveTo(a, b))); g.stroke();
+  }
+  // paint: worn edges (lighter in the middle, chipped)
+  const paint = (x, w, col) => {
+    g.fillStyle = col; g.fillRect(x, 0, w, 256);
+    // worn by tyres: many tiny soft specks rather than chunky chips
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle = `rgba(52,55,60,${0.15 + r() * 0.3})`;
+      g.fillRect(x + r() * w, r() * 256, 0.25 + r() * 0.4, 0.25 + r() * 0.6);
+    }
+  };
+  paint(14, 4, '#d9d6cc'); paint(238, 4, '#d9d6cc');
+  paint(122, 4, '#e2b437'); paint(130, 4, '#e2b437');
   return tex(c);
 }
 
 /** Intersection patch with crosswalk stripes on all four sides. */
 export function intersectionTexture() {
-  const [c, g] = canvas(256, 256);
-  grain(g, 256, 256, '#33363b', 0.22, 21);
+  const [c, g] = canvas(S, S);
+  grain(g, S, S, '#33363b', 0.22, 21);
+  g.setTransform(K, 0, 0, K, 0, 0);
+  const r = rng(22);
   g.fillStyle = 'rgba(235,232,222,0.92)';
   for (let i = 0; i < 9; i++) {
     const p = 26 + i * 24;
     g.fillRect(p, 4, 12, 30); g.fillRect(p, 222, 12, 30);
     g.fillRect(4, p, 30, 12); g.fillRect(222, p, 30, 12);
   }
+  // tyres wear the crossings
+  g.fillStyle = 'rgba(51,54,59,0.5)';
+  for (let i = 0; i < 500; i++) g.fillRect(r() * 256, r() * 256, 0.4 + r() * 1.5, 0.4 + r() * 1.5);
   return tex(c);
 }
 
 export function sidewalkTexture() {
-  const [c, g] = canvas(256, 256);
-  grain(g, 256, 256, '#a9a59d', 0.18, 31);
-  g.strokeStyle = 'rgba(60,58,55,0.45)'; g.lineWidth = 2;
+  const [c, g] = canvas(S, S);
+  grain(g, S, S, '#a9a59d', 0.16, 31);
+  g.setTransform(K, 0, 0, K, 0, 0);
+  // slabs: each a slightly different shade, with dark joints and a light chamfer
+  const r = rng(32);
+  for (let y = 0; y < 256; y += 64) for (let x = 0; x < 256; x += 64) {
+    const v = (r() - 0.5) * 0.12;
+    g.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`;
+    g.fillRect(x, y, 64, 64);
+  }
+  g.strokeStyle = 'rgba(40,38,36,0.6)'; g.lineWidth = 1.6;
+  g.fillStyle = 'rgba(255,255,255,0.12)';
   for (let i = 0; i <= 256; i += 64) {
     g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke();
     g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke();
+    g.fillRect(i + 1, 0, 0.8, 256); g.fillRect(0, i + 1, 256, 0.8);
   }
+  // gum spots
+  g.fillStyle = 'rgba(70,68,64,0.35)';
+  for (let i = 0; i < 40; i++) { g.beginPath(); g.arc(r() * 256, r() * 256, 0.6 + r() * 1.2, 0, Math.PI * 2); g.fill(); }
   return tex(c);
 }
 
 export function grassTexture() {
-  const [c, g] = canvas(256, 256);
-  grain(g, 256, 256, '#4f7a35', 0.3, 41, 40000);
+  const [c, g] = canvas(S, S);
+  grain(g, S, S, '#4f7a35', 0.3, 41);
   const r = rng(42);
-  for (let i = 0; i < 1600; i++) {
-    g.strokeStyle = `rgba(${90 + r() * 60},${140 + r() * 60},${50 + r() * 30},0.5)`;
-    const x = r() * 256, y = r() * 256;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 3, y - 3 - r() * 4); g.stroke();
+  g.lineWidth = 1.2;
+  for (let i = 0; i < 26000; i++) {
+    g.strokeStyle = `rgba(${70 + r() * 70},${120 + r() * 80},${40 + r() * 35},0.55)`;
+    const x = r() * S, y = r() * S;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 8, y - 8 - r() * 14); g.stroke();
   }
   return tex(c);
 }
 
 export function sandTexture() {
-  const [c, g] = canvas(256, 256);
-  grain(g, 256, 256, '#e2cf9f', 0.2, 51, 50000);
+  const [c, g] = canvas(512, 512);
+  grain(g, 512, 512, '#e2cf9f', 0.2, 51);
   const n = makeNoise(52);
-  const img = g.getImageData(0, 0, 256, 256);
-  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
-    const v = n.fbm(x / 40, y / 40) * 18 + Math.sin((x + n(x / 30, y / 30) * 30) / 6) * 4;
-    const i = (y * 256 + x) * 4;
+  const img = g.getImageData(0, 0, 512, 512);
+  for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
+    const v = n.fbm(x / 80, y / 80) * 18 + Math.sin((x + n(x / 60, y / 60) * 60) / 12) * 4;
+    const i = (y * 512 + x) * 4;
     img.data[i] += v; img.data[i + 1] += v; img.data[i + 2] += v * 0.7;
   }
   g.putImageData(img, 0, 0);
