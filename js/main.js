@@ -1,7 +1,7 @@
 // Boot: stage, title screen, pause menu and URL parameters.
 //
 // URL params: ?play (skip the title), ?auto (demo / attract mode), ?time=0..24, ?freeze (stop the
-// clock), ?heat=0..5, ?quality=high|medium|low, ?mono (force 2D), ?depth=0..2, ?seed=n
+// clock), ?heat=0..5, ?quality=ultra|high|medium|low, ?mono (force 2D), ?depth=0..2, ?seed=n
 
 import { Stage } from './stage.js';
 import { Game } from './game.js';
@@ -15,7 +15,7 @@ const canvas = $('scene');
 const stage = new Stage(canvas);
 const audio = new Audio();
 const input = new Input(canvas);
-const quality = P.get('quality') || localStorage.getItem('shores.quality') || 'high';
+const quality = P.get('quality') || localStorage.getItem('shores.quality') || 'ultra';
 const opts = {
   quality,
   auto: P.has('auto'),

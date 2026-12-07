@@ -16,11 +16,48 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { clamp } from './util.js';
 
 const MIN_CONVERGENCE = 0.6; // metres; comfort floor for the zero-disparity plane
 const POP = 1.0; // convergence = camera-to-player distance: the car sits on the glass, the city recedes
 const MAX_EYE_W = 2560; // per-eye backing-store cap: an 8K panel's ~3700 px eyes are more than the weave shows
+
+/**
+ * Film grade, run on the display-referred image after tone mapping: a gentle S-curve, teal
+ * shadows and warm highlights, a little extra saturation and a soft vignette. Both eyes get the
+ * identical grade (no grain, no aberration), so it never creates a left/right mismatch.
+ */
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uContrast: { value: 0.22 },
+    uSat: { value: 1.12 },
+    uShadow: { value: new THREE.Vector3(-0.012, 0.01, 0.03) },
+    uHigh: { value: new THREE.Vector3(0.035, 0.012, -0.025) },
+    uVignette: { value: 0.28 },
+  },
+  vertexShader: /* glsl */`
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`
+uniform sampler2D tDiffuse;
+uniform float uContrast, uSat, uVignette;
+uniform vec3 uShadow, uHigh;
+varying vec2 vUv;
+void main() {
+  vec4 t = texture2D(tDiffuse, vUv);
+  vec3 c = clamp(t.rgb, 0.0, 1.0);
+  c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c += uShadow * (1.0 - smoothstep(0.0, 0.45, l)) + uHigh * smoothstep(0.45, 1.0, l);
+  c = mix(vec3(l), c, uSat);
+  vec2 d = vUv - 0.5;
+  c *= 1.0 - uVignette * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), t.a);
+}`,
+};
 
 /** Stereo strength for a follow camera `dist` metres from the player (63 mm eyes at 1). */
 export function ipdFactorFor(dist, gain = 1) {
@@ -182,7 +219,7 @@ export class Stage {
   renderEye(camera, vp) {
     const P = this.post;
     if (!P?.enabled) { this.renderer.render(this.scene, camera); return; }
-    const key = `${vp.width}x${vp.height}:${P.samples}`;
+    const key = `${vp.width}x${vp.height}:${P.samples}:${!!P.ao}:${!!P.grade}`;
     if (key !== this.composerKey) {
       this.composerKey = key;
       this.composer?.dispose?.();
@@ -190,16 +227,28 @@ export class Stage {
       this.composer = new EffectComposer(this.renderer, rt);
       this.composer.setPixelRatio(1);
       this.renderPass = new RenderPass(this.scene, camera);
-      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(vp.width, vp.height), P.strength, P.radius, P.threshold);
       this.composer.addPass(this.renderPass);
+      this.aoPass = null;
+      if (P.ao) {
+        // ground-truth AO: contact shadows where walls meet streets, under cars, in doorways
+        this.aoPass = new GTAOPass(this.scene, camera, vp.width, vp.height);
+        this.aoPass.updateGtaoMaterial({ radius: 1.4, distanceExponent: 1.6, thickness: 2, scale: 1.2, samples: 12 });
+        this.aoPass.blendIntensity = 0.85;
+        this.composer.addPass(this.aoPass);
+      }
+      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(vp.width, vp.height), P.strength, P.radius, P.threshold);
       this.composer.addPass(this.bloomPass);
       this.composer.addPass(new OutputPass());
+      this.gradePass = P.grade ? new ShaderPass(GradeShader) : null;
+      if (this.gradePass) this.composer.addPass(this.gradePass);
       this.composer.setSize(vp.width, vp.height);
     }
     this.bloomPass.strength = P.strength;
     this.bloomPass.radius = P.radius;
     this.bloomPass.threshold = P.threshold;
+    if (this.gradePass && P.gradeU) for (const k in P.gradeU) this.gradePass.uniforms[k].value = P.gradeU[k];
     this.renderPass.camera = camera;
+    if (this.aoPass) this.aoPass.camera = camera;
     this.composer.render();
   }
 

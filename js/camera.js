@@ -107,8 +107,14 @@ export class ChaseCam {
       if (SHOTS[this.shot] === 'copter' && !game.police.heli) this.shot = 0;
       if (SHOTS[this.shot] === 'roadside') {
         // a fixed camera ahead of the car on the curb
+        // on whichever curb is clear, with a clear view back to the car
         const fx = Math.sin(ent.yaw), fz = Math.cos(ent.yaw);
-        this.fixed.set(t.x + fx * 45 + fz * 7, 1.3, t.z + fz * 45 - fx * 7);
+        let ok = false;
+        for (const side of [7, -7, 4.5, -4.5]) {
+          const x = t.x + fx * 45 + fz * side, z = t.z + fz * 45 - fx * side;
+          if (game.city.surfaceAt(x, z, 0.6) < 0.5 && game.city.lineOfSight(x, z, t.x, t.z, 1.2)) { this.fixed.set(x, 1.3, z); ok = true; break; }
+        }
+        if (!ok) this.shot = 0;
       }
       this.snap = true;
     }
@@ -125,8 +131,11 @@ export class ChaseCam {
     else if (shot === 'wheel') target.set(t.x - fz * 3.2 - fx * 1.5, ty - 0.45, t.z + fx * 3.2 - fz * 1.5);
     else if (shot === 'copter') { const h = game.police.heli; target.set(h.x, h.y - 1, h.z); }
     if (shot !== 'roadside' && shot !== 'copter') {
+      // a shot that would put the lens in a wall or behind one falls back to the chase view
       const g = game.city.surfaceAt(target.x, target.z, 0.5);
-      if (g > target.y - 0.5) target.y = g + 1;
+      if (g > target.y - 0.5 || (shot !== 'aerial' && !game.city.lineOfSight(target.x, target.z, t.x, t.z, Math.min(target.y, ty + 1)))) {
+        target.set(t.x - fx * 8, ty + 2.4, t.z - fz * 8);
+      }
     }
     if (this.snap) { this.pos.copy(target); this.snap = false; }
     else this.pos.lerp(target, Math.min(1, dt * (shot === 'roadside' || shot === 'copter' ? 20 : 4)));

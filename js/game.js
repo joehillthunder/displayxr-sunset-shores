@@ -14,10 +14,13 @@ import { ChaseCam } from './camera.js';
 import { HUD } from './hud.js';
 import { STATIONS } from './audio.js';
 
+// ultra adds ambient occlusion, a wider 4K shadow map and denser streets on top of high's
+// clouds, film grade and atmospheric haze
 const QUALITY = {
-  high: { shadow: 2048, bloom: true, eye: 2560, traffic: 24 },
-  medium: { shadow: 1024, bloom: true, eye: 1920, traffic: 18 },
-  low: { shadow: 0, bloom: false, eye: 1280, traffic: 12 },
+  ultra: { shadow: 4096, span: 110, bloom: true, ao: true, grade: true, clouds: true, eye: 2560, traffic: 28 },
+  high: { shadow: 2048, span: 80, bloom: true, ao: false, grade: true, clouds: true, eye: 2560, traffic: 24 },
+  medium: { shadow: 1024, span: 70, bloom: true, ao: false, grade: true, clouds: true, eye: 1920, traffic: 18 },
+  low: { shadow: 0, span: 70, bloom: false, ao: false, grade: false, clouds: false, eye: 1280, traffic: 12 },
 };
 
 // ── player ──────────────────────────────────────────────────────────────────────────────────
@@ -168,7 +171,7 @@ export class Game {
     this.audio = audio;
     audio.game = this;
     this.input = input;
-    this.quality = opts.quality || 'high';
+    this.quality = QUALITY[opts.quality] ? opts.quality : 'ultra';
     this.Q = QUALITY[this.quality];
     this.auto = !!opts.auto;
     this.time = 0;
@@ -180,11 +183,11 @@ export class Game {
 
     stage.maxEyeW = this.Q.eye;
     stage.sizeToCanvas();
-    stage.post = { enabled: this.Q.bloom, strength: 0.4, radius: 0.45, threshold: 1.15, samples: 4 };
+    stage.post = { enabled: this.Q.bloom, ao: this.Q.ao, grade: this.Q.grade, strength: 0.45, radius: 0.5, threshold: 1.1, samples: 4 };
     stage.renderer.shadowMap.enabled = this.Q.shadow > 0;
 
     this.city = new City(this.scene, { seed: opts.seed || 7, quality: this.quality });
-    this.sky = new Daylight(this.scene, stage.renderer, { shadowSize: this.Q.shadow });
+    this.sky = new Daylight(this.scene, stage.renderer, { shadowSize: this.Q.shadow, span: this.Q.span, clouds: this.Q.clouds });
     if (opts.hour !== undefined) this.sky.setHour(opts.hour);
     if (opts.freezeTime) this.sky.speed = 0;
     this.fx = new FX(this.scene, { quality: this.quality });
@@ -435,6 +438,9 @@ export class Game {
     const t0 = this.player.target();
     this.sky.update(dt, t0);
     this.night = this.sky.night;
+    // bloom keys off scene-referred light, so its threshold follows exposure: by day only sun
+    // glints and chrome flare, after dark the neon, lamps and lit windows do
+    this.stage.post.threshold = 1.25 / this.stage.renderer.toneMappingExposure;
 
     if (!this.busy) {
       this.player.update(dt, input);

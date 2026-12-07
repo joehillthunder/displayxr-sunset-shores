@@ -26,4 +26,10 @@ Everything is original and procedural: no model, texture or audio files.
 
 Gamepads work (standard mapping).
 
-URL params: `?play`, `?auto`, `?time=0..24`, `?freeze`, `?heat=0..5`, `?quality=high|medium|low`, `?mono`, `?depth=0..2`, `?seed=n`.
+Graphics (all procedural, no asset files): interior-mapped windows (every pane looks into a
+room with real parallax), wet streets with puddles and lamp reflections, sun-lit atmospheric haze,
+a cloud layer that catches the sunset, sculpted cars with smooth shading, spoked rims and brakes,
+working traffic signals, a film grade and, on Ultra (the default), ground-truth ambient occlusion
+and a 4K shadow map. Ultra runs woven at ~60 fps on the 32" 8K panel's demo PC.
+
+URL params: `?play`, `?auto`, `?time=0..24`, `?freeze`, `?heat=0..5`, `?quality=ultra|high|medium|low`, `?mono`, `?depth=0..2`, `?seed=n`.
