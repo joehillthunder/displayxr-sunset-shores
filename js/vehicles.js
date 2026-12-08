@@ -304,6 +304,7 @@ export class Car {
     this.wheelRot = 0;
     this.burning = 0;
     this.dead = false;
+    this.fuel = 0.45 + Math.random() * 0.55; // 0..1; only the hero's ride burns it
     this.sync(0);
   }
 
@@ -328,6 +329,8 @@ export class Car {
     if (this.stall > 0) this.stall -= dt;
     const alive = this.health > 0 && this.driver && !(this.stall > 0);
     let thr = alive ? clamp(c.throttle, -1, 1) : 0;
+    // out of fuel: the engine coughs, catches for a moment, and dies again
+    if (this.fuel <= 0 && thr > 0) thr = Math.sin(this.game.time * 13) > 0.85 ? 0.35 : 0;
     this.braking = false;
     if (thr > 0) {
       if (vf < -0.5) { vf = Math.min(0, vf + S.brake * thr * dt); this.braking = true; }
@@ -530,6 +533,7 @@ export class Heli {
     this.grounded = true;
     this.dead = false;
     this.burning = 0;
+    this.fuel = 1;
     this.sync(0);
   }
 
@@ -551,7 +555,8 @@ export class Heli {
     const drag = Math.exp(-0.55 * dt);
     this.vx *= drag; this.vz *= drag;
     // lift: full spool hovers, input climbs/descends; no spool falls
-    const lift = live ? c.lift * 10 * p : 0;
+    // dry tanks: no climbing, a slow settling descent (autorotation, roughly)
+    const lift = live ? (this.fuel <= 0 ? Math.min(c.lift, -0.3) : c.lift) * 10 * p : 0;
     this.vy += (lift - 9.8 * (1 - p)) * dt;
     this.vy *= Math.exp(-(p > 0.5 ? 1.8 : 0.2) * dt);
     if (p < 0.9 && this.grounded) this.vy = Math.min(this.vy, Math.max(0, lift - 4));

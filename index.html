@@ -55,6 +55,10 @@
   #veh { font-size: 16px; opacity: .9; text-shadow: 0 2px 6px #000; }
   #health { width: 180px; height: 7px; background: rgba(0,0,0,.5); border-radius: 4px; margin: 8px 0 0 auto; overflow: hidden; }
   #health-fill { height: 100%; width: 100%; }
+  #fuel { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 5px; font-size: 12px; }
+  #fuel > div { width: 150px; height: 6px; background: rgba(0,0,0,.5); border-radius: 4px; overflow: hidden; }
+  #fuel-fill { height: 100%; background: linear-gradient(90deg, #ff7a1a, #ffd166); }
+  #fuel.low #fuel-fill { background: #ff3b3b; animation: pulse .4s infinite alternate; }
   #objective { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); font: 600 20px 'Segoe UI', sans-serif;
     background: rgba(0,0,0,.45); padding: 8px 20px; border-radius: 30px; text-shadow: 0 1px 3px #000; white-space: nowrap; }
   #toasts { position: absolute; left: 24px; top: 22px; display: flex; flex-direction: column; gap: 8px; }
@@ -194,7 +198,7 @@
     <div id="ph-body"></div>
     <div class="ph-foot">P · close &nbsp; [ ] · tabs</div>
   </div>
-  <div id="vehbox"><div id="speed"></div><div id="veh"></div><div id="health"><div id="health-fill"></div></div></div>
+  <div id="vehbox"><div id="speed"></div><div id="veh"></div><div id="health"><div id="health-fill"></div></div><div id="fuel"><span>⛽</span><div><div id="fuel-fill"></div></div></div></div>
   <div id="objective" style="display:none"></div>
   <div id="toasts"></div>
   <div id="banner"></div>

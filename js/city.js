@@ -31,6 +31,11 @@ export const inMarsh = (x, z) => {
   return dx * dx + dz * dz < 28 * 28 && Math.hypot(dx, dz) < marshR(Math.atan2(dz, dx));
 };
 // floating jump ramps out at sea: { x, z, yaw (the run-up direction), len, w, h }
+// the high-dive tower at the end of the pier, and the beach volleyball court
+export const TOWER = { x0: 477, x1: 480, z0: 16, z1: 20, h: 13.2 };
+export const COURT = { x: 326, z: -40 };
+// gas stations take the corner lot of these blocks
+const STATIONS = [[5, 1], [1, 5]];
 export const RAMPS = [
   { x: 430, z: 95, yaw: Math.atan2(60, 50), len: 11, w: 7, h: 2.6 },
   { x: 440, z: -125, yaw: Math.atan2(-80, -70), len: 11, w: 7, h: 2.6 },
@@ -412,6 +417,7 @@ export class City {
     this.neons = []; // { mat, base: Color, flicker }
     this.nightFades = []; // { mat, prop, max }
     this.spawns = { parked: [], helis: [], policeCars: [], boats: [] };
+    this.fuelStops = []; // { x, z, r, kind: car | heli | boat }
     this.landmarks = [];
     this.lots = []; // building footprints, for the minimap
     this.bld = []; // { x, z, w, d, h, y, color, style }
@@ -625,6 +631,7 @@ export class City {
       for (const [hx, hz] of [[cxB + 10, czB - 12], [cxB - 12, czB - 12]]) {
         this.addHelipad(hx, SLAB_H + 0.02, hz, 10);
         this.spawns.helis.push({ x: hx, y: SLAB_H, z: hz, yaw: -Math.PI / 2, police: false });
+        this.fuelStops.push({ x: hx, z: hz, r: 9, kind: 'heli', name: 'heliport' });
       }
       this.addBoard('SKYLINE HELI TOURS', '#ffffff', '#e2562c', cxB - 18, 5, czB + 10.95, 0, 16, 2.2);
       this.landmarks.push({ name: 'Heliport', x: cxB, z: czB, icon: 'heli' });
@@ -704,8 +711,10 @@ export class City {
     const sub = kind === 'suburb';
     const n = sub ? 3 : 2;
     const lw = (inX1 - inX0) / n, ld = (inZ1 - inZ0) / n;
+    const station = STATIONS.some(([si, sj]) => si === i && sj === j);
     for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
       const lx = inX0 + lw * (a + 0.5), lz = inZ0 + ld * (b + 0.5);
+      if (station && a === 0 && b === 0) { this.addGasStation(lx - 2, lz - 2); continue; }
       const col = new THREE.Color(r.pick(pastels));
       if (sub) {
         const w = lw - 5 - r() * 3, d = ld - 5 - r() * 3, h = 4 + r() * 3.5;
@@ -963,6 +972,57 @@ export class City {
     this.addNeonSign('Sunset Pier', '#ff3ea5', P.x0 + 6, P.y + 6.5, 0, Math.PI / 2, 12);
     for (const s of [-1, 1]) this.boxes.push({ x: P.x0 + 6, y: P.y, z: s * 6.4, w: 0.5, h: 7.5, d: 0.5, color: 0xf5f2ea, kind: 'pole' });
     this.landmarks.push({ name: 'Sunset Pier', x: 440, z: 0, icon: 'pier' });
+    this.buildDiveTower();
+  }
+
+  /** A 12 m dive tower at the pier's end: climb it like any wall, then run off the board. */
+  buildDiveTower() {
+    const T0 = TOWER, P = PIER;
+    const white = new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.5 });
+    const blue = new THREE.MeshStandardMaterial({ color: 0x1f8ad0, roughness: 0.5 });
+    const cx = (T0.x0 + T0.x1) / 2, cz = (T0.z0 + T0.z1) / 2, H = T0.h - P.y;
+    const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; this.root.add(o); return o; };
+    for (const sx of [T0.x0 + 0.2, T0.x1 - 0.2]) for (const sz of [T0.z0 + 0.2, T0.z1 - 0.2]) add(new THREE.BoxGeometry(0.3, H, 0.3), white, sx, P.y + H / 2, sz);
+    add(new THREE.BoxGeometry(T0.x1 - T0.x0 + 0.4, 0.3, T0.z1 - T0.z0 + 0.4), blue, cx, T0.h - 0.15, cz);
+    // a ladder face (where it looks climbable), cross braces, and the board over the water
+    for (let y = P.y + 0.6; y < T0.h - 0.4; y += 0.5) add(new THREE.BoxGeometry(0.06, 0.06, 1.2), white, T0.x0 - 0.05, y, cz);
+    for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(0.12, 0.12, T0.z1 - T0.z0).rotateX(k % 2 ? 0.9 : -0.9), white, T0.x1 - 0.2, P.y + 1.6 + k * 2.9, cz);
+    add(new THREE.BoxGeometry(2.8, 0.12, 0.7), blue, T0.x1 + 1.3, T0.h - 0.05, cz);
+    this.addBoard('HIGH DIVE', '#1f8ad0', '#ffffff', T0.x0 - 0.1, P.y + 4.5, cz, -Math.PI / 2, 3.6, 0.9);
+    this.solids.add({ x0: T0.x0, x1: T0.x1, z0: T0.z0, z1: T0.z1, h: T0.h });
+  }
+
+  /** A Sunfuel gas station: a lit canopy you can drive under, two pump islands, a price board. */
+  addGasStation(x, z) {
+    const white = new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.5 });
+    const add = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.castShadow = o.receiveShadow = true; this.root.add(o); return o; };
+    const W = 16, D = 11, Y = 5.2;
+    add(new THREE.BoxGeometry(W, 0.6, D), white, x, SLAB_H + Y, z);
+    // the fascia: a glowing orange band, and a lit underside after dark
+    const fascia = new THREE.MeshBasicMaterial({ color: 0xff7a1a, toneMapped: false });
+    add(new THREE.BoxGeometry(W + 0.1, 0.25, D + 0.1), fascia, x, SLAB_H + Y + 0.05, z);
+    this.neons.push({ mat: fascia, base: new THREE.Color(0xff7a1a), day: 0.7 });
+    const under = new THREE.MeshBasicMaterial({ color: 0xfff1d8, toneMapped: false });
+    add(new THREE.PlaneGeometry(W - 1, D - 1).rotateX(Math.PI / 2), under, x, SLAB_H + Y - 0.31, z);
+    this.neons.push({ mat: under, base: new THREE.Color(0xfff1d8), day: 0.15 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.4, Y, 0.4), white, x + sx * (W / 2 - 1.2), SLAB_H + Y / 2, z + sz * (D / 2 - 1));
+      this.solids.add({ x0: x + sx * (W / 2 - 1.2) - 0.25, x1: x + sx * (W / 2 - 1.2) + 0.25, z0: z + sz * (D / 2 - 1) - 0.25, z1: z + sz * (D / 2 - 1) + 0.25, h: SLAB_H + Y, prop: true });
+    }
+    this.solids.add({ x0: x - W / 2, x1: x + W / 2, z0: z - D / 2, z1: z + D / 2, h: SLAB_H + Y + 0.3, y0: SLAB_H + Y - 0.3 });
+    // pump islands
+    for (const pz of [-2.2, 2.2]) {
+      add(new THREE.BoxGeometry(5, 0.2, 1.2), new THREE.MeshStandardMaterial({ color: 0x8d8a83, roughness: 0.9 }), x, SLAB_H + 0.1, z + pz);
+      for (const px of [-1.4, 1.4]) {
+        add(new THREE.BoxGeometry(0.7, 1.6, 0.5), new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.5 }), x + px, SLAB_H + 1, z + pz);
+        add(new THREE.BoxGeometry(0.5, 0.3, 0.52), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, toneMapped: false }), x + px, SLAB_H + 1.35, z + pz);
+      }
+      this.solids.add({ x0: x - 2.5, x1: x + 2.5, z0: z + pz - 0.6, z1: z + pz + 0.6, h: SLAB_H + 1.8, prop: true });
+    }
+    this.addBoard('SUNFUEL  3.49', '#ff7a1a', '#ffffff', x - W / 2 - 2, SLAB_H + 6.5, z - D / 2 - 2.5, Math.PI / 4, 4.5, 1.6);
+    this.boxes.push({ x: x - W / 2 - 2, y: SLAB_H, z: z - D / 2 - 2.5, w: 0.3, h: 5.7, d: 0.3, color: 0xdddddd, kind: 'pole' });
+    this.fuelStops.push({ x, z, r: 9, kind: 'car', name: 'Sunfuel' });
+    this.landmarks.push({ name: 'Sunfuel', x, z, icon: 'fuel' });
   }
 
   // ── water features ─────────────────────────────────────────────────────────────────────
@@ -989,6 +1049,7 @@ export class City {
       ['jetski', 346, J.z0 - 1.3, Math.PI / 2], ['jetski', 352, J.z0 - 1.3, Math.PI / 2], ['jetski', 358, J.z0 - 1.3, Math.PI / 2],
     ]) this.spawns.boats.push({ type, x, z, yaw });
     this.landmarks.push({ name: 'Shoreline Marina', x: (J.x0 + J.x1) / 2 + 10, z: J.z1, icon: 'boat' });
+    this.fuelStops.push({ x: 356, z: 38, r: 14, kind: 'boat', name: 'marina' });
   }
 
   /** Inflatable jump ramps floating off the beach: hit one at speed for big air. */
@@ -1083,6 +1144,7 @@ export class City {
     this.buildMarshPlants();
     for (let k = 0; k < 6; k++) this.addPalm(x0 + 6 + r() * (W - 12), z0 + 2);
     this.landmarks.push({ name: 'Saltgrass Marsh', x: MARSH.x, z: MARSH.z, icon: 'marsh' });
+    this.fuelStops.push({ x: (D.x0 + D.x1) / 2, z: 96, r: 9, kind: 'boat', name: 'marsh dock' });
   }
 
   buildMarshPlants() {

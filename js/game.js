@@ -17,6 +17,8 @@ import { Missions } from './missions.js';
 import { ChaseCam } from './camera.js';
 import { HUD } from './hud.js';
 import { Phone } from './phone.js';
+import { Wildlife } from './wildlife.js';
+import { Beach } from './beach.js';
 import { STATIONS } from './audio.js';
 
 // ultra adds ambient occlusion, a wider 4K shadow map and denser streets on top of high's
@@ -232,6 +234,8 @@ export class Game {
     this.missions = new Missions(this);
     this.gadgets = new Gadgets(this);
     this.parkourDemo = new ParkourDemo(this);
+    this.wildlife = new Wildlife(this);
+    this.beach = new Beach(this);
 
     // parked cars, police cruisers at HQ, helicopters on their pads
     const S = this.city.spawns;
@@ -242,6 +246,7 @@ export class Game {
 
     // start: on Shoreline Boulevard at golden hour, in a Vela GT
     const start = new Car(this, 'vela', { x: ROADS[7] - LANE, z: -110, yaw: 0, color: 0xff3e7a });
+    start.fuel = 1;
     this.addVehicle(start);
     this.player.person.x = start.x; this.player.person.z = start.z;
     this.player.enter(start);
@@ -397,6 +402,46 @@ export class Game {
     this.camera.snap = true;
     this.police.reset();
     if (this.auto) this.startAuto();
+  }
+
+  // ── fuel ────────────────────────────────────────────────────────────────────────────────
+  /** The fuel stop for the hero's current ride, if one is in reach. */
+  fuelStop() {
+    const v = this.player.vehicle;
+    if (!v || v.dead) return null;
+    for (const s of this.city.fuelStops) if (s.kind === v.kind && Math.hypot(v.x - s.x, v.z - s.z) < s.r) return s;
+    return null;
+  }
+
+  /** Throttle burns fuel (a full tank is a few minutes of flat-out driving); E at a pump refills it. */
+  updateFuel(dt) {
+    const v = this.player.vehicle;
+    this.fuelPrompt = null;
+    if (!v || v.dead || this.auto) return;
+    const before = v.fuel;
+    const use = v.kind === 'heli' ? (v.spool > 0.5 ? 1 / 170 : 0) : Math.abs(v.ctl.throttle) / (v.kind === 'boat' ? 150 : 210);
+    if (!this.refuel) v.fuel = Math.max(0, v.fuel - use * dt);
+    if (before > 0.15 && v.fuel <= 0.15) this.hud.toast('⛽ Low fuel · Sunfuel stations are on the map (phone)', 'warn');
+    if (before > 0 && v.fuel <= 0) this.hud.toast(v.kind === 'heli' ? '⛽ Out of fuel: set it down!' : '⛽ Out of fuel', 'heat');
+    const R = this.refuel;
+    if (R) {
+      if (R.v !== v || v.speed > 3) { this.refuel = null; return; }
+      R.t += dt;
+      v.fuel = Math.min(1, R.f0 + (1 - R.f0) * Math.min(1, R.t / 2.2));
+      if (R.t >= 2.2) { this.refuel = null; this.money = Math.max(0, this.money - R.cost); this.hud.toast(`⛽ Full tank  −$${R.cost}`, 'good'); this.audio?.cash?.(); }
+      return;
+    }
+    const s = this.fuelStop();
+    if (s && v.fuel < 0.97) this.fuelPrompt = `E · Refuel ($${Math.ceil((1 - v.fuel) * 90)})`;
+  }
+
+  tryRefuel() {
+    const v = this.player.vehicle;
+    if (!v || this.refuel || !this.fuelStop() || v.fuel >= 0.97) return;
+    if (v.speed > 2) { this.hud.toast('Stop at the pump first', 'warn'); return; }
+    this.refuel = { v, t: 0, f0: v.fuel, cost: Math.ceil((1 - v.fuel) * 90) };
+    this.hud.toast('⛽ Refuelling…');
+    this.audio?.blip(330, 0.3, 0.05);
   }
 
   /**
@@ -567,8 +612,9 @@ export class Game {
     if (this.pendingHeat && (this.pendingHeat.t -= dt) <= 0) { this.police.crime(`${this.pendingHeat.name} is still wanted`, this.pendingHeat.level); this.pendingHeat = null; }
     if (!this.busy && !this.camera.sw) {
       this.player.update(dt, input);
-      if (input.action && !this.auto) this.missions.tryStart();
+      if (input.action && !this.auto && !this.missions.tryStart()) this.tryRefuel();
     }
+    this.updateFuel(dt);
     if (this.auto) this.updateAuto(dt);
 
     for (const v of this.vehicles) {
@@ -582,6 +628,8 @@ export class Game {
     this.manageTraffic(dt);
     this.sprayShack(dt);
     this.peds.update(dt, t0);
+    this.wildlife.update(dt);
+    this.beach.update(dt);
     this.police.update(dt);
     this.missions.update(dt);
     this.gadgets.update(dt, this.busy ? null : input);

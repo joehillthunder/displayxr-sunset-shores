@@ -15,7 +15,7 @@ export class HUD {
     this.el = {
       heat: $('heat'), money: $('money'), speed: $('speed'), veh: $('veh'), objective: $('objective'),
       toasts: $('toasts'), banner: $('banner'), center: $('center'), prompt: $('prompt'), bust: $('bust'),
-      desc: $('desc'), witness: $('witness'),
+      desc: $('desc'), witness: $('witness'), fuel: $('fuel'), fuelFill: $('fuel-fill'),
       bustFill: $('bust-fill'), health: $('health'), healthFill: $('health-fill'), clock: $('clock'), map: $('minimap'),
     };
     this.ctx = this.el.map.getContext('2d');
@@ -152,7 +152,10 @@ export class HUD {
       E.health.style.display = '';
       E.healthFill.style.width = clamp(v.health, 0, 100) + '%';
       E.healthFill.style.background = v.health > 50 ? '#7cff6b' : v.health > 25 ? '#ffb000' : '#ff3b3b';
-    } else { E.speed.textContent = ''; E.veh.textContent = ''; E.health.style.display = 'none'; }
+      E.fuel.style.display = g.auto ? 'none' : '';
+      E.fuelFill.style.width = clamp((v.fuel ?? 1) * 100, 0, 100) + '%';
+      E.fuel.classList.toggle('low', (v.fuel ?? 1) < 0.15);
+    } else { E.speed.textContent = ''; E.veh.textContent = ''; E.health.style.display = 'none'; E.fuel.style.display = 'none'; }
     // gadget
     const G = g.gadgets?.current;
     if (G) {
@@ -174,7 +177,7 @@ export class HUD {
     // prompt
     const m = g.missions.prompt;
     const near = g.player.mode === 'foot' ? g.nearestVehicle() : null;
-    E.prompt.textContent = m ? `E · ${m.name}` : near ? `F · ${near.kind === 'heli' ? 'Fly' : near.driver ? 'Take' : near.kind === 'boat' ? 'Board' : 'Drive'} ${near.kind === 'heli' ? 'helicopter' : near.spec.name}` : (g.player.mode === 'heli' && g.player.vehicle.grounded ? 'F · Get out' : g.player.person.swimming ? 'Swimming · Shift faster · swim into a dock or wall to climb out' : '');
+    E.prompt.textContent = m ? `E · ${m.name}` : g.fuelPrompt ? g.fuelPrompt : near ? `F · ${near.kind === 'heli' ? 'Fly' : near.driver ? 'Take' : near.kind === 'boat' ? 'Board' : 'Drive'} ${near.kind === 'heli' ? 'helicopter' : near.spec.name}` : (g.player.mode === 'heli' && g.player.vehicle.grounded ? 'F · Get out' : g.player.person.swimming ? 'Swimming · Shift faster · swim into a dock or wall to climb out' : '');
     E.prompt.style.display = E.prompt.textContent ? '' : 'none';
     // clock
     const h = g.sky.hour;

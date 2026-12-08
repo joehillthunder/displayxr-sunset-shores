@@ -187,6 +187,7 @@ export class Boat {
     this.dead = false;
     this.burning = 0;
     this.parked = true;
+    this.fuel = 0.6 + Math.random() * 0.4;
     this.sync(0);
   }
 
@@ -212,7 +213,8 @@ export class Boat {
     if (this.stall > 0) this.stall -= dt;
     const alive = this.health > 0 && this.driver && !(this.stall > 0);
     const wet = this.air <= 0;
-    const thr = alive && wet ? clamp(c.throttle, -1, 1) : 0;
+    let thr = alive && wet ? clamp(c.throttle, -1, 1) : 0;
+    if (this.fuel <= 0 && thr > 0) thr = Math.sin(this.game.time * 11) > 0.85 ? 0.3 : 0;
     if (thr > 0) vf += S.accel * thr * dt * clamp(1.2 - vf / S.max, 0, 1.2) * (this.boost || 1);
     else if (thr < 0) vf = Math.max(-7, vf + (vf > 0.5 ? S.accel * 1.2 : S.accel * 0.5) * thr * dt);
     if (wet) {

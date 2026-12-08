@@ -5,6 +5,7 @@
 //  Sky Tour         – fly a helicopter through rings over downtown and the pier
 //  Clean Getaway    – start with heat 3 and lose the police before time runs out
 //  Wave Runner      – a boat or jet ski through rings off the beach; ramp jumps add time
+//  High Dive        – climb the pier's dive tower and dive into the sea (flip for a bonus)
 //  Tide Run         – a duo job: one hero drives a hot crate to the marina, then you switch and
 //                     the other runs it out to a yacht by boat
 
@@ -39,6 +40,7 @@ export const MISSIONS = [
   { id: 'parcel', name: 'Hot Parcel', blurb: 'Deliver a hot package across town in 90 s. The police will be on you.', color: 0xffb000, at: { x: -40 + 3.5, z: 160 }, needs: 'car', reward: 1800 },
   { id: 'sky', name: 'Sky Tour', blurb: 'Fly a helicopter through 10 rings in 120 s.', color: 0x36f1ff, at: { x: 160, z: 228 }, needs: 'heli', reward: 2000 },
   { id: 'wave', name: 'Wave Runner', blurb: 'Boat or jet ski through 8 rings off the beach in 100 s. Ramp jumps add 5 s.', color: 0x00e5a0, at: { x: 380, z: 38 }, needs: 'boat', reward: 2200 },
+  { id: 'dive', name: 'High Dive', blurb: 'Climb the dive tower (run at it) and jump off the board into the sea. Double-jump for a flip bonus.', color: 0x4dd8ff, at: { x: 468, z: 18 }, needs: 'foot', reward: 800 },
   { id: 'tide', name: 'Tide Run', blurb: 'Drive the hot crate to the marina, switch heroes (X), then run it out to the yacht by boat.', color: 0xff4f8b, at: { x: 120 + 3.5, z: 70 }, needs: 'car', reward: 3500 },
   { id: 'getaway', name: 'Clean Getaway', blurb: 'You start with 3 heat. Lose the police within 120 s.', color: 0x7cff6b, at: { x: -120 - 3.5, z: -160 }, needs: 'car', reward: 2200 },
 ];
@@ -95,6 +97,7 @@ export class Missions {
     const g = this.game;
     if (m.needs === 'car' && g.player.mode !== 'car') { g.hud.toast('You need a car for this one', 'warn'); return true; }
     if (m.needs === 'heli' && g.player.mode !== 'heli') { g.hud.toast('Grab a helicopter at the heliport first', 'warn'); return true; }
+    if (m.needs === 'foot' && g.player.mode !== 'foot') { g.hud.toast('On foot for this one', 'warn'); return true; }
     if (m.needs === 'boat' && g.player.mode !== 'boat') { g.hud.toast('Grab a jet ski or a boat at the marina first', 'warn'); return true; }
     this[m.id](m);
     g.hud.banner(m.name, m.blurb);
@@ -274,6 +277,19 @@ export class Missions {
       }
     };
     A.cleanup = () => { g.hud.objective(''); this.gate.scale.setScalar(1); };
+  }
+
+  dive(def) {
+    const g = this.game;
+    const A = (this.active = { def, time: 75 });
+    g.hud.waypoint = { x: 479, z: 18 };
+    A.onStunt = (kind, info) => {
+      if (kind !== 'dive') return;
+      if (info.h < 8) { g.hud.toast('Too low! Climb the tower first', 'warn'); return; }
+      this.finish(`${info.flip ? 'Flip dive' : 'Clean dive'} from ${Math.round(info.h)} m`, def.reward + Math.round(info.h) * 20 + (info.flip ? 1200 : 0));
+    };
+    A.update = () => g.hud.objective(`High Dive: climb the tower, dive off the board · ${Math.ceil(A.time)} s`);
+    A.cleanup = () => g.hud.objective('');
   }
 
   tide(def) {
