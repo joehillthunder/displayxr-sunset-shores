@@ -64,7 +64,8 @@ export class ChaseCam {
     const ent = p.vehicle || p.person;
     const look = input ? input.look() : { dx: 0, dy: 0, wheel: 0, recent: false };
     this.orbit -= look.dx * 0.006;
-    this.pitch = clamp(this.pitch + look.dy * 0.004, -0.1, 1.2);
+    const aiming = !!game.aiming;
+    this.pitch = clamp(this.pitch + look.dy * 0.004, aiming ? -0.55 : -0.1, 1.2);
     if (look.wheel) this.zoom = clamp(this.zoom * (look.wheel > 0 ? 1.12 : 0.89), 0.5, 2.6);
     if (!look.recent) {
       this.orbit *= Math.exp(-dt * (p.mode === 'foot' ? 0.4 : 2));
@@ -96,6 +97,10 @@ export class ChaseCam {
       this.yaw += angleDiff(this.yaw, h.yaw) * Math.min(1, dt * 2);
       dist = (15 + h.speed * 0.12) * this.zoom * modeK;
       height = 2.5; lookUp = 2.2;
+    } else if (aiming) {
+      // aiming over the shoulder: the stick turns the hero, the camera sits close behind and to the right
+      this.yaw += this.orbit; this.orbit = 0;
+      dist = 2.5 * Math.min(1.3, this.zoom); height = 0.35; lookUp = 1.55;
     } else {
       const per = p.person;
       const sp = Math.hypot(per.vx, per.vz);
@@ -106,7 +111,9 @@ export class ChaseCam {
     }
     const yaw = this.yaw + this.orbit;
     const pitch = this.pitch;
-    const tx = t.x, ty = (t.y || 0) + lookUp, tz = t.z;
+    // aiming: shift the whole view right of the hero, so the crosshair at screen centre is clear
+    const sh = aiming ? 0.75 : 0;
+    const tx = t.x - Math.cos(this.yaw) * sh, ty = (t.y || 0) + lookUp, tz = t.z + Math.sin(this.yaw) * sh;
     let cx = tx - Math.sin(yaw) * Math.cos(pitch) * dist;
     let cz = tz - Math.cos(yaw) * Math.cos(pitch) * dist;
     let cy = ty + Math.sin(pitch) * dist + height * 0.3;
@@ -122,7 +129,7 @@ export class ChaseCam {
       }
     }
     cy = Math.max(cy, game.city.groundAt(cx, cz) + 0.5, -0.4);
-    const k = Math.min(1, dt * (p.mode === 'heli' ? 5 : 9));
+    const k = Math.min(1, dt * (p.mode === 'heli' ? 5 : aiming ? 18 : 9));
     if (this.snap) { this.pos.set(cx, cy, cz); this.snap = false; }
     else this.pos.lerp(new THREE.Vector3(cx, cy, cz), k);
     this.look.set(tx, ty, tz);
@@ -135,7 +142,7 @@ export class ChaseCam {
     this.cam.lookAt(this.look);
     // speed widens the lens a touch
     const v = game.player.vehicle;
-    const fov = 55 + (v && (v.kind === 'car' || v.kind === 'boat') ? clamp((v.speed - 15) / (v.kind === 'boat' ? 25 : 45), 0, 1) * 9 : 0);
+    const fov = (game.aiming ? 44 : 55) + (v && (v.kind === 'car' || v.kind === 'boat') ? clamp((v.speed - 15) / (v.kind === 'boat' ? 25 : 45), 0, 1) * 9 : 0);
     if (Math.abs(this.cam.fov - fov) > 0.05) { this.cam.fov += (fov - this.cam.fov) * Math.min(1, dt * 3); this.cam.updateProjectionMatrix(); }
     game.stage.focusDist = clamp(this.cam.position.distanceTo(this.look), 2, 60);
   }

@@ -163,8 +163,10 @@ class Player {
       if (v) this.exit();
       else { const n = g.nearestVehicle(); if (n) this.enter(n); }
     }
-    if (input.hit('KeyR') && v?.kind === 'car') {
-      const name = g.audio.setStation(g.audio.station + 1);
+    // radio: R, or the D-pad ◀▶ in a car (on foot and in other vehicles the D-pad picks gadgets)
+    const rd = input.hit('KeyR') || input.padHit(15) ? 1 : input.padHit(14) ? -1 : 0;
+    if (rd && v?.kind === 'car' && !input.uiCapture) {
+      const name = g.audio.setStation((g.audio.station + rd + STATIONS.length) % STATIONS.length);
       g.hud.toast('📻 ' + name);
     }
     if (input.hit('KeyH') && v?.kind === 'car') g.audio?.horn();
@@ -185,7 +187,10 @@ class Player {
       this.parkour.reset();
       return;
     }
+    if (g.aiming) c = { ...c, sprint: false }; // walk while aiming
     this.parkour.step(dt, c, g.camera.yaw + g.camera.orbit);
+    // aiming: face where the camera looks (strafing), so gadgets fire from the hero at the crosshair
+    if (g.aiming && !this.parkour.act) p.yaw = g.camera.yaw + g.camera.orbit;
     // a sprinting shoulder-barge knocks people over (cartoon: they get back up)
     const sp = Math.hypot(p.vx, p.vz);
     if (sp > 6 && !p.swimming) {
@@ -609,7 +614,12 @@ export class Game {
     if (input.hit('KeyT')) this.cycleTime?.();
     if (this.paused) { input.endFrame(); return; }
     dt = Math.min(dt, 1 / 30);
+    // the gadget wheel slows the world down while you pick
+    if (this.gadgets.wheelOpen) dt *= 0.25;
     this.time += dt;
+    const per = this.player.person;
+    this.aiming = this.player.mode === 'foot' && !this.auto && !this.busy && !this.camera.sw && input.aimHeld &&
+      !per.swimming && !(per.down > 0) && !this.player.parkour.act && !this.phone.open;
     const t0 = this.player.target();
     this.sky.update(dt, t0);
     this.night = this.sky.night;

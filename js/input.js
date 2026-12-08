@@ -10,12 +10,14 @@
 import { clamp } from './util.js';
 
 // pad button → the key it stands in for (standard mapping indices)
-const PAD_KEYS = { 9: 'Escape', 12: 'KeyP', 13: 'KeyC', 4: 'KeyR', 11: 'KeyH' };
+// (LB is the gadget wheel; the radio is on the D-pad ◀▶ in a car)
+const PAD_KEYS = { 9: 'Escape', 12: 'KeyP', 13: 'KeyC', 11: 'KeyH' };
 
 // prompt labels per action: keyboard, then pad button index (or a stick/trigger name)
 const ACTIONS = {
   use: ['F', 3], action: ['E', 2], jump: ['Space', 0], sprint: ['Shift', 5], gadget: ['G', 1],
-  gadgetSel: ['1–5', 'dpadLR'], switch: ['X', 8], phone: ['P', 12], phoneTabs: ['[ ]', 'dpadLR'], radio: ['R', 4],
+  gadgetSel: ['1–5', 'dpadLR'], switch: ['X', 8], phone: ['P', 12], phoneTabs: ['[ ]', 'dpadLR'], radio: ['R', 'dpadLR'],
+  aim: ['right mouse', 6], fire: ['G / left click', 7], wheel: ['Tab', 'holdLB'], select: ['click', 0], back: ['P', 1], phoneMove: ['', 'dpadUD'],
   horn: ['H', 11], pause: ['Esc', 9], camera: ['C', 13], drive: ['W/S', 'triggers'], steer: ['A/D', 'lstick'],
   move: ['WASD', 'lstick'], look: ['drag', 'rstick'], handbrake: ['Space', 0], up: ['Space', 7], down: ['Shift', 6],
   strafe: ['Q/E', 'bumpers'], slide: ['Space', 0],
@@ -27,9 +29,9 @@ const GLYPHS = {
   nintendo: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+', 'L-stick press', 'R-stick press', 'D-pad ▲', 'D-pad ▼', 'D-pad ◀', 'D-pad ▶'],
 };
 const PAD_EXTRA = {
-  xbox: { dpadLR: 'D-pad ◀▶', triggers: 'RT/LT', lstick: 'left stick', rstick: 'right stick', bumpers: 'LB/RB' },
-  playstation: { dpadLR: 'D-pad ◀▶', triggers: 'R2/L2', lstick: 'left stick', rstick: 'right stick', bumpers: 'L1/R1' },
-  nintendo: { dpadLR: 'D-pad ◀▶', triggers: 'ZR/ZL', lstick: 'left stick', rstick: 'right stick', bumpers: 'L/R' },
+  xbox: { holdLB: 'hold LB', dpadUD: 'D-pad ▲▼', dpadLR: 'D-pad ◀▶', triggers: 'RT/LT', lstick: 'left stick', rstick: 'right stick', bumpers: 'LB/RB' },
+  playstation: { holdLB: 'hold L1', dpadUD: 'D-pad ▲▼', dpadLR: 'D-pad ◀▶', triggers: 'R2/L2', lstick: 'left stick', rstick: 'right stick', bumpers: 'L1/R1' },
+  nintendo: { holdLB: 'hold L', dpadUD: 'D-pad ▲▼', dpadLR: 'D-pad ◀▶', triggers: 'ZR/ZL', lstick: 'left stick', rstick: 'right stick', bumpers: 'L/R' },
 };
 
 /** Which family a pad belongs to, from its id string (vendor ids: Sony 054c, Nintendo 057e). */
@@ -64,6 +66,13 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
+    this.mouseAim = false;
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button === 2) this.mouseAim = true;
+      else if (e.button === 0 && this.mouseAim) this.hits.add('MouseFire');
+    });
+    addEventListener('pointerup', (e) => { if (e.button === 2) this.mouseAim = false; });
     el.addEventListener('pointerdown', (e) => { this.drag.active = true; this.drag.px = e.clientX; this.drag.py = e.clientY; el.setPointerCapture?.(e.pointerId); });
     el.addEventListener('pointermove', (e) => {
       if (!this.drag.active) return;
@@ -89,7 +98,7 @@ export class Input {
     if (P) {
       P.buttons.forEach((b, i) => { if (b.pressed && !this.padPrev[i]) this.padHits.add(i); });
       this.padPrev = P.buttons.map((b) => b.pressed);
-      for (const i of this.padHits) if (PAD_KEYS[i]) this.hits.add(PAD_KEYS[i]);
+      for (const i of this.padHits) if (PAD_KEYS[i] && !(this.uiCapture && (i === 12 || i === 13))) this.hits.add(PAD_KEYS[i]);
       const kind = padFamily(P.id);
       const active = this.padHits.size > 0 || P.axes.some((a) => Math.abs(a) > 0.5);
       if ((active && !this.usingPad) || kind !== this.padKind) { this.usingPad = this.usingPad || active; this.padKind = kind; this.onDevice?.(); }
@@ -97,6 +106,9 @@ export class Input {
   }
 
   padBtn(i) { return !!this.pad?.buttons[i]?.pressed; }
+  padValue(i) { return this.pad?.buttons[i]?.value || 0; }
+  /** On foot: aim with LT or the right mouse button. */
+  get aimHeld() { return this.mouseAim || this.padValue(6) > 0.3; }
   padHit(i) { return !!this.padHits?.has(i); }
   padAxis(i) { const v = this.pad?.axes[i] ?? 0; return Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85; }
 
@@ -155,7 +167,7 @@ export class Input {
     if (this.pad) {
       x = x || this.padAxis(0); y = y || -this.padAxis(1);
       sprint = sprint || this.padBtn(5) || this.padBtn(10);
-      jump = jump || this.padHit(0);
+      jump = jump || (!this.uiCapture && this.padHit(0));
     }
     return { x, y, sprint, jump };
   }
@@ -169,7 +181,7 @@ export class Input {
     const d = this.drag;
     let dx = d.dx, dy = d.dy;
     d.dx = 0; d.dy = 0;
-    if (this.pad) { dx += this.padAxis(2) * 14; dy += this.padAxis(3) * 8; if (this.padAxis(2) || this.padAxis(3)) d.last = performance.now(); }
+    if (this.pad && !this.wheelOpen) { const k = this.aimHeld ? 0.55 : 1; dx += this.padAxis(2) * 14 * k; dy += this.padAxis(3) * 8 * k; if (this.padAxis(2) || this.padAxis(3)) d.last = performance.now(); }
     const w = this.wheel; this.wheel = 0;
     return { dx, dy, wheel: w, recent: performance.now() - d.last < 1800 };
   }

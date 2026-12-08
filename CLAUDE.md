@@ -69,6 +69,10 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
   (keyboard key or the pad family's glyph: xbox / playstation / nintendo, by position). `input.rumble()` follows
   `fx.shake`. main.js `padMenus()` drives the title and pause menus. Xbox Edge: `navigator.gamepadInputEmulation =
   'gamepad'`, the `tv` body class (safe-area HUD) and default quality medium.
+- Aiming: `game.aiming` (on foot, LT or right mouse) puts the camera over the right shoulder (camera.js), turns the
+  hero to the camera yaw and aims `gadgets.muzzle()` at what the crosshair covers. Fire: RT on foot, Ⓑ anywhere,
+  G, left click while aiming. Hold LB: gadget wheel (`gadgets.updateWheel`, world at 0.25× speed). The phone sets
+  `input.uiCapture` while open and takes the D-pad, Ⓐ and Ⓑ. In a car the D-pad ◀▶ is the radio.
 - main.js runs a slow frame (dt > 1/30) as two half steps; `game.update` still clamps each to 1/30.
 - Perf on the demo PC: leftover headless/swiftshader test Chromes (from any session) eat the CPU and pull the game
   under 30 fps. Kill orphans (parent gone) before judging performance. Off-screen test windows need

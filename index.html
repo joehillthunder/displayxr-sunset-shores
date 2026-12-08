@@ -39,6 +39,22 @@
   /* TV (Xbox): keep the HUD inside the safe area, and show which control has pad focus */
   body.tv #hud { inset: 4.5vh 5vw; }
   #pause :focus-visible, #pause :focus { outline: 3px solid var(--cyan); outline-offset: 3px; box-shadow: 0 0 18px rgba(54,241,255,.6); }
+  /* aiming + gadget wheel */
+  #xhair { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; transform: translate(-50%, -50%); }
+  #xhair i { position: absolute; inset: 0; border: 2px solid currentColor; border-radius: 50%; box-shadow: 0 0 10px currentColor; }
+  #xhair::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: currentColor; }
+  #wheel { position: absolute; left: 50%; top: 50%; width: min(52vh, 440px); height: min(52vh, 440px); transform: translate(-50%, -50%) scale(.85);
+    border-radius: 50%; background: radial-gradient(circle, rgba(8,10,20,.35) 34%, rgba(8,10,20,.78) 35%, rgba(8,10,20,.78) 64%, transparent 65%);
+    opacity: 0; transition: opacity .15s, transform .15s; pointer-events: none; }
+  #wheel.open { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #wheel .slot { position: absolute; width: 22%; height: 22%; transform: translate(-50%, -50%); border-radius: 50%; display: grid; place-items: center;
+    border: 2px solid rgba(255,255,255,.25); background: rgba(255,255,255,.05); transition: transform .12s, border-color .12s, box-shadow .12s; }
+  #wheel .slot i { font-style: normal; font-size: min(5vh, 40px); }
+  #wheel .slot small { position: absolute; bottom: 6%; font: 700 11px 'Segoe UI'; opacity: .7; }
+  #wheel .slot.on { border-color: var(--c); box-shadow: 0 0 22px var(--c); transform: translate(-50%, -50%) scale(1.18); background: rgba(255,255,255,.12); }
+  #wheel .mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 30%; text-align: center; }
+  #wheel .mid b { display: block; font: 800 16px 'Segoe UI'; }
+  #wheel .mid span { font-size: 12px; opacity: .8; }
   /* attract-loop trailer */
   body.trailer #hud > :not(#post) { display: none !important; }
   body.trailer #post { top: 16vh; }
@@ -147,6 +163,7 @@
   .pin i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
   .pin em { margin-left: auto; font-style: normal; opacity: .6; font-size: 12px; }
   .pin.contact { padding: 14px; font-weight: 700; }
+  .pin.sel { outline: 2px solid var(--cyan); background: rgba(54,241,255,.12); }
   #post { position: absolute; right: 26px; top: 190px; width: 290px; transform: translateX(120%); transition: transform .4s cubic-bezier(.2,.9,.3,1.2); }
   #post.show { transform: translateX(0); }
   #post .pp { background: rgba(10,12,22,.85); border: 1px solid rgba(255,62,165,.5); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
@@ -206,9 +223,9 @@
     <div><h4>Helicopter</h4><kbd>Space</kbd>/<kbd>Shift</kbd> up/down · <kbd>W</kbd>/<kbd>S</kbd> fly<br><kbd>A</kbd>/<kbd>D</kbd> turn · <kbd>Q</kbd>/<kbd>E</kbd> strafe</div>
     <div><h4>Missions</h4>Drive into a light beam, press <kbd>E</kbd></div>
     <div><h4>Camera</h4>Drag to look · wheel zoom · <kbd>C</kbd> distance</div>
-    <div><h4>Gadgets</h4><kbd>1</kbd>–<kbd>5</kbd> / <kbd>Tab</kbd> pick · <kbd>G</kbd> use<br>fireworks · paint · gravity · pulse · meteor</div>
+    <div><h4>Gadgets</h4><kbd>1</kbd>–<kbd>5</kbd> / <kbd>Tab</kbd> pick · <kbd>G</kbd> use · right mouse aim<br>fireworks · paint · gravity · pulse · meteor</div>
     <div><h4>Other</h4><kbd>T</kbd> time of day · <kbd>Esc</kbd> menu · <kbd>X</kbd> switch hero · <kbd>P</kbd> phone</div>
-    <div><h4>Controller</h4>Xbox, PlayStation, Switch Pro and more: RT/LT drive · Ⓐ jump · Ⓨ get in/out · Ⓧ start mission · Ⓑ gadget · View switch hero · Menu pause</div>
+    <div><h4>Controller</h4>Xbox, PlayStation, Switch Pro and more: RT/LT drive · Ⓐ jump · Ⓨ get in/out · Ⓧ mission · LT aim + RT fire · Ⓑ fire · hold LB gadget wheel · View switch hero · Menu pause</div>
   </div>
 </div>
 <div id="loading">Building the city…</div>
@@ -238,6 +255,7 @@
   <div id="toasts"></div>
   <div id="banner"></div>
   <div id="center"></div>
+  <div id="xhair" style="display:none"><i></i></div>
   <div id="prompt" style="display:none"></div>
   <div id="bust" style="display:none">ARREST<div class="bar"><div id="bust-fill"></div></div></div>
   <div id="demo-tag">DEMO · PRESS ANY KEY TO DRIVE</div>

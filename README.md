@@ -45,6 +45,7 @@ Everything is original and procedural: no model, texture or audio files.
 **Controllers:** any pad the browser sees with the standard layout: Xbox, PlayStation (DualSense /
 DualShock), Switch Pro, 8BitDo, and handheld PCs like Steam Deck and ROG Ally. On-screen prompts switch to
 that controller's buttons (Ⓐ/✕/B…) as soon as you touch it, and back to keys when you type. Crashes rumble.
+Paint and Meteor get a light aim assist on a pad. With a mouse, hold the right button to aim and left-click to fire.
 
 | Pad (Xbox names) | |
 |---|---|
@@ -53,10 +54,13 @@ that controller's buttons (Ⓐ/✕/B…) as soon as you touch it, and back to ke
 | Ⓐ | jump, handbrake, power-slide |
 | Ⓨ | get in / out |
 | Ⓧ | start a mission, refuel |
-| Ⓑ | use gadget (D-pad ◀▶ picks one) |
+| LT + RT (on foot) | aim over the shoulder with a crosshair + fire the gadget |
+| Ⓑ | fire the gadget (anywhere, including in vehicles) |
+| hold LB | gadget wheel: the world slows, point the right stick, let go to pick |
+| D-pad ◀▶ | next/previous gadget (in a car: radio station) |
 | RB (or press the left stick) | sprint · heli strafe with LB/RB |
-| LB · press right stick | radio · horn |
-| D-pad ▲ / ▼ | phone (◀▶ tabs) / camera distance |
+| press right stick | horn |
+| D-pad ▲ / ▼ | phone (▲▼ move, Ⓐ press, Ⓑ close, ◀▶ tabs) / camera distance |
 | View · Menu | switch hero · pause (D-pad + Ⓐ in menus, Ⓑ back) |
 
 **Consoles:** on **Xbox** open the URL in the console's Microsoft Edge browser. It plays in 2D with the

@@ -8,6 +8,8 @@ import { portrait } from './people.js';
 
 const X0 = -330, Z0 = -330, MW = 840, MH = 660;
 
+const GLY = (g, a) => g.input.label(a);
+
 export class HUD {
   constructor(game) {
     this.game = game;
@@ -70,6 +72,15 @@ export class HUD {
     g.fillStyle = '#c9ccd2';
     for (const r of ROADS) { g.fillRect(X(r - 2), Z(-EDGE), 4, 2 * EDGE); g.fillRect(X(-EDGE), Z(r - 2), 2 * EDGE, 4); }
     this.cityLayer = c;
+  }
+
+  /** Crosshair while aiming on foot, in the gadget's colour. */
+  crosshair() {
+    const g = this.game;
+    const x = this.xhair || (this.xhair = document.getElementById('xhair'));
+    if (!x) return;
+    x.style.display = g.aiming ? '' : 'none';
+    if (g.aiming) x.style.color = g.gadgets.current.color;
   }
 
   toast(text, kind = '') {
@@ -160,7 +171,7 @@ export class HUD {
     // gadget
     const G = g.gadgets?.current;
     if (G) {
-      const key = G.id + (g.gadgets.held ? 'h' : '') + (g.input.usingPad ? g.input.padKind : 'k') + (g.auto ? 'a' : '');
+      const key = G.id + (g.gadgets.held ? 'h' : '') + (g.input.usingPad ? g.input.padKind : 'k') + (g.auto ? 'a' : '') + (g.player.mode === 'foot' ? 'f' : 'v');
       if (this.heroHint) this.heroHint.textContent = `${g.input.label('switch')} · switch`;
       if (key !== this.lastGadget) {
         this.lastGadget = key;
@@ -170,10 +181,15 @@ export class HUD {
         el.append(`${g.gadgets.sel + 1} · ${G.name}`);
         const sm = document.createElement('small');
         const L = (a) => g.input.label(a);
-        sm.textContent = g.gadgets.held ? `${L('gadget')} · throw it` : g.auto ? 'gadget showcase' : `${L('gadget')} · use   ${L('gadgetSel')} · switch`;
+        const pad = g.input.usingPad, foot = g.player.mode === 'foot';
+        const fire = pad ? (foot ? GLY(g, 'fire') : L('gadget')) : 'G';
+        sm.textContent = g.gadgets.held ? `${fire} · throw it` : g.auto ? 'gadget showcase'
+          : pad ? `${foot ? L('aim') + ' aim · ' : ''}${fire} fire · ${L('wheel')}: wheel`
+            : `G · use   1–5 · switch${foot ? '   right mouse · aim' : ''}`;
         el.append(sm);
       }
     }
+    this.crosshair();
     // arrest meter
     E.bust.style.display = P.bust > 0.02 ? '' : 'none';
     E.bustFill.style.width = P.bust * 100 + '%';

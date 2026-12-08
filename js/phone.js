@@ -64,7 +64,7 @@ export class Phone {
     this.game.audio?.blip(this.open ? 990 : 660, 0.05, 0.05);
   }
 
-  show(tab) { this.tab = tab; this.render(); }
+  show(tab) { this.tab = tab; this.sel = 0; this.render(); }
 
   cycle(d) {
     const T = ['feed', 'map', 'contacts'];
@@ -112,7 +112,19 @@ export class Phone {
   update(dt, input) {
     const g = this.game;
     if (input) {
-      if (input.hit('KeyP')) this.toggle();
+      if (input.hit('KeyP') && !(this.open && input.padHit(12))) this.toggle();
+      // on a pad the phone takes the D-pad, A and B while it's out: ▲▼ move, A press, B close
+      input.uiCapture = this.open;
+      if (this.open) {
+        const rows = [...this.body.querySelectorAll('.pin')];
+        if (input.padHit(13) || input.padHit(12)) {
+          const d = input.padHit(13) ? 1 : -1;
+          if (rows.length) { this.sel = ((this.sel || 0) + d + rows.length) % rows.length; this.mark(); }
+          else this.body.scrollBy({ top: d * 140, behavior: 'smooth' });
+        }
+        if (input.padHit(0) && rows[this.sel || 0]) rows[this.sel || 0].click();
+        if (input.padHit(1) && this.open) this.toggle(false);
+      }
       if (this.open && (input.hit('BracketRight') || input.padHit(15))) this.cycle(1);
       if (this.open && (input.hit('BracketLeft') || input.padHit(14))) this.cycle(-1);
       const foot = this.el.querySelector('.ph-foot');
@@ -169,6 +181,13 @@ export class Phone {
     return s < 60 ? Math.round(s) + 's' : Math.round(s / 60) + 'm';
   }
 
+  /** Highlight the pad-selected row. */
+  mark() {
+    const rows = [...this.body.querySelectorAll('.pin')];
+    rows.forEach((r, i) => r.classList.toggle('sel', i === (this.sel || 0)));
+    if (this.game.input.usingPad) rows[this.sel || 0]?.scrollIntoView({ block: 'nearest' });
+  }
+
   render() {
     const g = this.game, B = this.body;
     for (const t of this.tabs) t.classList.toggle('on', t.dataset.t === this.tab);
@@ -200,7 +219,7 @@ export class Phone {
         const s = document.createElement('em'); s.textContent = sub;
         r.append(n, s); r.onclick = fn; B.append(r);
       };
-      row(other.name, 'Switch (X)', () => { this.toggle(false); g.switchHero(); });
+      row(other.name, `Switch (${g.input.label('switch')})`, () => { this.toggle(false); g.switchHero(); });
       row('Mobile Mechanic', '$300 · fix your ride', () => {
         const v = g.player.vehicle;
         if (!v || v.dead) { g.hud.toast('You need to be in a vehicle', 'warn'); return; }
@@ -210,5 +229,6 @@ export class Phone {
       });
       row('Shoreline Weather', 'Skip to the next time of day', () => g.cycleTime?.());
     }
+    this.mark();
   }
 }

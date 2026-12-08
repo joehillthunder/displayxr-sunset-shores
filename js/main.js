@@ -131,7 +131,7 @@ function exitTrailer() {
   begin(false);
   const L = (a) => input.label(a);
   game.hud.toast(input.usingPad
-    ? `${L('drive')} drive · ${L('use')} get out · ${L('switch')} switch hero · ${L('phone')} phone · ${L('pause')} menu`
+    ? `${L('drive')} drive · ${L('use')} get out · ${L('gadget')} gadget · ${L('wheel')} gadget wheel · ${L('switch')} switch hero · ${L('pause')} menu`
     : 'WASD drive · F get out · X switch hero · P phone · Esc menu');
 }
 

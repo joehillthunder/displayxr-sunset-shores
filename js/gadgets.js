@@ -16,11 +16,11 @@ import { clamp } from './util.js';
 import { paintMaterial } from './vehicles.js';
 
 export const GADGETS = [
-  { id: 'fireworks', name: 'Firework Launcher', color: '#ffb000', cool: 0.35 },
-  { id: 'paint', name: 'Paint Blaster', color: '#ff3ea5', cool: 0.16 },
-  { id: 'gravity', name: 'Gravity Gun', color: '#36f1ff', cool: 0.4 },
-  { id: 'pulse', name: 'Shock Pulse', color: '#b46bff', cool: 2.5 },
-  { id: 'meteor', name: 'Meteor Flare', color: '#ff5a36', cool: 4 },
+  { id: 'fireworks', name: 'Firework Launcher', color: '#ffb000', cool: 0.35, icon: '🎆', tip: 'Shells burst over the street' },
+  { id: 'paint', name: 'Paint Blaster', color: '#ff3ea5', cool: 0.16, icon: '🎨', tip: 'Splat a car a new colour' },
+  { id: 'gravity', name: 'Gravity Gun', color: '#36f1ff', cool: 0.4, icon: '🧲', tip: 'Grab a car, fire again to throw it' },
+  { id: 'pulse', name: 'Shock Pulse', color: '#b46bff', cool: 2.5, icon: '⚡', tip: 'Stalls cars, knocks people over' },
+  { id: 'meteor', name: 'Meteor Flare', color: '#ff5a36', cool: 4, icon: '☄️', tip: 'Mark a spot, a meteor lands there' },
 ];
 
 const NEON = [0xff3ea5, 0x36f1ff, 0xffe14d, 0x7cff6b, 0xb46bff, 0xff7a2f];
@@ -84,10 +84,10 @@ export class Gadgets {
 
   get current() { return GADGETS[this.sel]; }
 
-  select(i) {
+  select(i, quiet = false) {
     this.sel = (i + GADGETS.length) % GADGETS.length;
     if (this.held && GADGETS[this.sel].id !== 'gravity') this.drop();
-    this.game.hud.toast(`${this.sel + 1} · ${this.current.name}`);
+    if (!quiet) this.game.hud.toast(`${this.sel + 1} · ${this.current.name}`);
     this.game.audio?.blip(520 + this.sel * 90, 0.08);
   }
 
@@ -99,25 +99,91 @@ export class Gadgets {
     g.stage.cam.getWorldDirection(dir);
     const y = v ? (v.kind === 'heli' ? v.y - 0.4 : v.kind === 'boat' ? v.y + 1.7 : v.y + v.spec.roof + 0.3) : t.y + 1.45;
     const o = new THREE.Vector3(t.x, y, t.z).addScaledVector(dir, v ? 1.5 : 0.6);
+    if (g.aiming) {
+      // over the shoulder the lens sits right of the hero: aim from the hand at what the crosshair covers
+      const cp = new THREE.Vector3(); g.stage.cam.getWorldPosition(cp);
+      dir.copy(cp.addScaledVector(dir, 40)).sub(o).normalize();
+    }
     if (!v) { const pp = p.person; pp.yaw = Math.atan2(dir.x, dir.z); }
     return { o, dir };
   }
 
   // ── input ───────────────────────────────────────────────────────────────────────────────
   input(dt, input) {
+    const g = this.game;
     for (let k = 0; k < 5; k++) if (input.hit('Digit' + (k + 1))) this.select(k);
-    const ph = this.game.phone?.open; // the D-pad flips phone tabs while it's out
-    if (input.hit('Tab') || (!ph && input.padHit(15))) this.select(this.sel + 1);
-    if (!ph && input.padHit(14)) this.select(this.sel - 1);
-    const press = input.hit('KeyG') || input.padHit(1);
+    // the D-pad flips phone tabs while it's out, and changes the radio in a car
+    const dpad = !input.uiCapture && g.player.vehicle?.kind !== 'car';
+    if (input.hit('Tab') || (dpad && input.padHit(15))) this.select(this.sel + 1);
+    if (dpad && input.padHit(14)) this.select(this.sel - 1);
+    this.updateWheel(input);
+    if (this.wheelOpen) return;
+    // fire: G, left click while aiming, Ⓑ anywhere, RT on foot (in vehicles RT is the gas)
+    const press = input.hit('KeyG', 'MouseFire') || (!input.uiCapture && (input.padHit(1) || (g.player.mode === 'foot' && input.padHit(7))));
     if (press) this.use();
+  }
+
+  // ── gadget wheel ────────────────────────────────────────────────────────────────────────
+  /** Hold LB: a radial wheel, the right stick points at a gadget, release to pick. The world slows. */
+  updateWheel(input) {
+    const want = input.padBtn(4) && !input.uiCapture;
+    const el = this.wheelEl || (this.wheelEl = this.buildWheel());
+    if (want && !this.wheelOpen) { this.wheelOpen = true; input.wheelOpen = true; this.wheelPick = this.sel; el.classList.add('open'); this.game.audio?.blip(330, 0.06, 0.05); }
+    if (!this.wheelOpen) return;
+    const x = input.padAxis(2) || input.padAxis(0), y = input.padAxis(3) || input.padAxis(1);
+    if (Math.hypot(x, y) > 0.5) {
+      // slot 0 at the top, clockwise
+      const a = (Math.atan2(x, -y) + Math.PI * 2) % (Math.PI * 2);
+      this.wheelPick = Math.round(a / (Math.PI * 2 / GADGETS.length)) % GADGETS.length;
+    }
+    [...el.querySelectorAll('.slot')].forEach((s, i) => s.classList.toggle('on', i === this.wheelPick));
+    const G = GADGETS[this.wheelPick];
+    el.querySelector('.mid').innerHTML = `<b style="color:${G.color}">${G.name}</b><span>${G.tip}</span>`;
+    if (!want) {
+      this.wheelOpen = false; input.wheelOpen = false; el.classList.remove('open');
+      if (this.wheelPick !== this.sel) this.select(this.wheelPick, true);
+      this.game.audio?.blip(520 + this.sel * 90, 0.08);
+    }
+  }
+
+  buildWheel() {
+    const el = document.createElement('div');
+    el.id = 'wheel';
+    GADGETS.forEach((G, i) => {
+      const a = (i / GADGETS.length) * Math.PI * 2;
+      const s = document.createElement('div');
+      s.className = 'slot';
+      s.style.setProperty('--c', G.color);
+      s.style.left = 50 + Math.sin(a) * 36 + '%'; s.style.top = 50 - Math.cos(a) * 36 + '%';
+      s.innerHTML = `<i>${G.icon}</i><small>${i + 1}</small>`;
+      el.append(s);
+    });
+    const m = document.createElement('div'); m.className = 'mid'; el.append(m);
+    document.getElementById('hud').append(el);
+    return el;
+  }
+
+  /** Pad aim assist: bend a shot toward the nearest car within a narrow cone. */
+  assist(o, dir) {
+    const g = this.game;
+    let best = null, bs = Math.cos(0.2);
+    for (const v of g.vehicles) {
+      if (v.kind !== 'car' || v === g.player.vehicle || v.dead || v.held) continue;
+      const dx = v.x - o.x, dy = v.y + 0.7 - o.y, dz = v.z - o.z, d = Math.hypot(dx, dy, dz);
+      if (d > 60 || d < 2) continue;
+      const c = (dx * dir.x + dy * dir.y + dz * dir.z) / d;
+      if (c > bs) { bs = c; best = new THREE.Vector3(dx, dy, dz).divideScalar(d); }
+    }
+    return best ? dir.clone().lerp(best, 0.75).normalize() : dir;
   }
 
   /** Fire the current gadget (aim overrides the camera; used by demo mode). */
   use(aim) {
     if (this.cool > 0) return false;
     const G = this.current;
-    const { o, dir } = aim || this.muzzle();
+    const m = aim || this.muzzle();
+    const o = m.o;
+    const dir = !aim && this.game.input?.usingPad && (G.id === 'paint' || G.id === 'meteor') ? this.assist(o, m.dir) : m.dir;
     this.cool = G.cool;
     const g = this.game, a = g.audio;
     g.onEvent?.('gadget', { id: G.id });
