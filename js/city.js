@@ -437,6 +437,7 @@ export class City {
     this.buildRamps();
     this.buildLamps();
     this.flushBuildings();
+    this.flushDetails();
     this.flushProps();
     this.buildSignals();
     this.flushPalms();
@@ -811,6 +812,7 @@ export class City {
     m.rotation.y = rotY;
     this.root.add(m);
     this.neons.push({ mat, base: new THREE.Color(1, 1, 1), day: 0.55 });
+    (this.signs ||= []).push({ x, z, y0: y - width / 8 - 0.3, y1: y + width / 8 + 0.3 });
   }
 
   addBoard(text, bg, fg, x, y, z, rotY, w, h) {
@@ -1240,6 +1242,130 @@ export class City {
       });
       rm.castShadow = true;
       this.root.add(rm);
+    }
+  }
+
+  /**
+   * Architectural detail on the facade boxes, all instanced: a cornice and parapet on every roof,
+   * a ledge at each floor line, wrap-around condo balconies with glass rails, striped shop awnings,
+   * corner fins on glass towers and water tanks on older roofs. Placement uses a hash of the
+   * building position, not this.r, so the city's random sequence (and every spawn) stays the same.
+   */
+  flushDetails() {
+    const hash = (x, z, k) => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+    const lite = this.quality === 'low';
+    const solid = [], glass = [], awn = [], tanks = [];
+    const box = (list, x, y, z, w, h, d, col, ry = 0, rx = 0) => list.push({ x, y, z, w, h, d, col, ry, rx });
+    // the top tier of a stacked tower is the one with nothing above it
+    const top = new Map();
+    for (const b of this.bld) { const k = `${b.x.toFixed(1)},${b.z.toFixed(1)}`; top.set(k, Math.max(top.get(k) ?? -1, b.y)); }
+    const trimW = new THREE.Color(0xf6f2ea);
+    for (const b of this.bld) {
+      const [, floorH, , kind] = b.style;
+      const y0 = b.y, yt = b.y + b.h;
+      const isTop = top.get(`${b.x.toFixed(1)},${b.z.toFixed(1)}`) === b.y;
+      const tint = b.color.clone().lerp(trimW, 0.45);
+      const dark = b.color.clone().multiplyScalar(0.55);
+      if (kind === 2) continue; // houses have pitched roofs
+      if (kind === 1) {
+        // glass: dark metal cap and four corner fins
+        box(solid, b.x, yt + 0.1, b.z, b.w + 0.3, 0.4, b.d + 0.3, dark);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(solid, b.x + sx * b.w / 2, y0 + b.h / 2, b.z + sz * b.d / 2, 0.45, b.h, 0.45, dark);
+        continue;
+      }
+      // cornice and parapet
+      box(solid, b.x, yt, b.z, b.w + 0.5, 0.3, b.d + 0.5, tint);
+      if (isTop) box(solid, b.x, yt + 0.35, b.z, b.w + 0.1, 0.4, b.d + 0.1, tint);
+      if (kind === 3) continue; // warehouses: just the parapet
+      // ledges on the floor lines
+      const floors = Math.floor((b.h - 0.6) / floorH);
+      const sign = (this.signs || []).find((g) => Math.abs(g.x - b.x) < b.w / 2 + 1 && Math.abs(g.z - b.z) < b.d / 2 + 1);
+      for (let f = 1; f <= floors; f++) if (!sign || Math.abs(y0 + 0.2 + f * floorH - (sign.y0 + sign.y1) / 2) > (sign.y1 - sign.y0) / 2) box(solid, b.x, y0 + 0.2 + f * floorH, b.z, b.w + 0.24, 0.16, b.d + 0.24, tint);
+      // storefronts at street level: striped awnings, a few segments per side
+      if (y0 < 1 && !lite) {
+        for (const [nx, nz, len] of [[1, 0, b.d], [-1, 0, b.d], [0, 1, b.w], [0, -1, b.w]]) {
+          if (hash(b.x + nx, b.z + nz, 3) < 0.35 || len < 6) continue;
+          const n = Math.max(1, Math.round(len / 7)), seg = len / n;
+          const hue = hash(b.x, b.z + nx + nz * 2, 4);
+          for (let i = 0; i < n; i++) {
+            const along = -len / 2 + seg * (i + 0.5);
+            const fx = b.x + nx * (b.w / 2 + 0.62) + (nz ? along : 0);
+            const fz = b.z + nz * (b.d / 2 + 0.62) + (nx ? along : 0);
+            const col = new THREE.Color().setHSL((hue + (i % 2) * 0.04) % 1, 0.65, 0.5);
+            box(awn, fx, y0 + 0.2 + floorH * 0.86, fz, seg - 0.9, 0.08, 1.35, col, Math.atan2(nx, nz), 0.32);
+          }
+        }
+      }
+      // condo balconies: wrap-around slabs with glass rails, up to just under the roof sign
+      if (b.h > 12 && floorH < 4 && hash(b.x, b.z, 1) < 0.5) {
+        const fTop = Math.floor(((sign ? sign.y0 - y0 : b.h - 3) - 1.3) / floorH);
+        for (let f = 1; f <= fTop; f++) {
+          const y = y0 + 0.2 + f * floorH;
+          for (const [nx, nz, len] of [[1, 0, b.d], [-1, 0, b.d], [0, 1, b.w], [0, -1, b.w]]) {
+            const L = len * 0.86, ry = Math.atan2(nx, nz);
+            const cx = b.x + nx * (b.w / 2 + 0.55), cz = b.z + nz * (b.d / 2 + 0.55);
+            box(solid, cx, y - 0.1, cz, L, 0.2, 1.1, trimW, ry);
+            if (!lite) box(glass, b.x + nx * (b.w / 2 + 1.07), y + 0.55, b.z + nz * (b.d / 2 + 1.07), L, 1.0, 0.04, null, ry);
+            box(solid, b.x + nx * (b.w / 2 + 1.07), y + 1.06, b.z + nz * (b.d / 2 + 1.07), L, 0.06, 0.08, trimW, ry);
+          }
+        }
+      }
+      // older mid-rises: a water tank on the roof, clear of the trim
+      if (isTop && b.h < 40 && hash(b.x, b.z, 2) < 0.3 && b.w > 9 && b.d > 9) {
+        tanks.push({ x: b.x - b.w / 2 + 2.6, y: yt, z: b.z - b.d / 2 + 2.6 });
+      }
+    }
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const fill = (list, mat, { shadow = true, colors = true } = {}) => {
+      if (!list.length) return null;
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((o, i) => {
+        // y is the box centre; ry turns local +z to face out so w runs along the facade, rx tilts it
+        q.setFromEuler(e.set(o.rx, o.ry, 0, 'YXZ'));
+        im.setMatrixAt(i, m.compose(p.set(o.x, o.y, o.z), q, s.set(o.w, o.h, o.d)));
+        if (colors && o.col) im.setColorAt(i, o.col);
+      });
+      im.castShadow = shadow; im.receiveShadow = true;
+      im.userData.detail = true;
+      this.root.add(im);
+      return im;
+    };
+    fill(solid, new THREE.MeshStandardMaterial({ roughness: 0.7 }));
+    fill(glass, new THREE.MeshStandardMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.32, roughness: 0.1, metalness: 0.3, depthWrite: false }), { shadow: false, colors: false });
+    // awnings: canvas stripes multiplied by each shop's colour
+    const c = document.createElement('canvas'); c.width = 64; c.height = 8;
+    const g = c.getContext('2d');
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#8a8a8a'; g.fillRect(i * 8, 0, 8, 8); }
+    const at = new THREE.CanvasTexture(c); at.colorSpace = THREE.SRGBColorSpace; at.wrapS = THREE.RepeatWrapping; at.repeat.set(3, 1);
+    fill(awn, new THREE.MeshStandardMaterial({ map: at, roughness: 0.85 }));
+    // water tanks: barrel, cone cap and four legs
+    if (tanks.length) {
+      const parts = [
+        [new THREE.CylinderGeometry(1.3, 1.3, 2.4, 14).translate(0, 2.7, 0), 0x8a6a4a],
+        [new THREE.ConeGeometry(1.45, 0.9, 14).translate(0, 4.35, 0), 0x5a4a3c],
+        [mergeLegs(), 0x3a3d42],
+      ];
+      for (const [pg, col] of parts) {
+        const im = new THREE.InstancedMesh(pg, new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }), tanks.length);
+        tanks.forEach((t, i) => im.setMatrixAt(i, m.makeTranslation(t.x, t.y, t.z)));
+        im.castShadow = true;
+        im.userData.detail = true;
+        this.root.add(im);
+      }
+    }
+    function mergeLegs() {
+      const pos = [], idx = [];
+      for (const [x, z] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) {
+        const lg = new THREE.BoxGeometry(0.14, 1.5, 0.14).translate(x, 0.75, z);
+        const o = pos.length / 3;
+        pos.push(...lg.attributes.position.array);
+        idx.push(...Array.from(lg.index.array, (v) => v + o));
+      }
+      const out = new THREE.BufferGeometry();
+      out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      out.setIndex(idx); out.computeVertexNormals();
+      return out;
     }
   }
 

@@ -130,7 +130,7 @@ function limb(r0, r1, len, seg = 14) {
   ]);
 }
 /** A body of revolution from (radius, height) pairs, squashed front-to-back. */
-function lathe(profile, sx, sz, seg = 24) {
+function lathe(profile, sx, sz, seg = 32) {
   return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg).scale(sx, 1, sz);
 }
 /** Give a geometry one constant UV (a plain-skin spot on the face texture). */
@@ -139,53 +139,227 @@ function flatUV(geo, u = 0.75, v = 0.3) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2).map((_, i) => (i % 2 ? v : u)), 2));
   return geo;
 }
+/** A capsule between two points. */
+function bone(a, b, r, seg = 8) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  const geo = new THREE.CapsuleGeometry(r, Math.max(0.001, len), 4, seg);
+  geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  return geo.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+}
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+/** Mirror a geometry across x, keeping the faces' winding (so it isn't drawn inside out). */
+function mirrorX(geo) {
+  const g = (geo.index ? geo.toNonIndexed() : geo.clone()).scale(-1, 1, 1);
+  for (const a of Object.values(g.attributes)) {
+    const n = a.itemSize, arr = a.array;
+    for (let t = 0; t < arr.length; t += n * 3) for (let k = 0; k < n; k++) { const v = arr[t + n + k]; arr[t + n + k] = arr[t + 2 * n + k]; arr[t + 2 * n + k] = v; }
+  }
+  return g;
+}
+/** Smooth normals across duplicated seam/pole vertices after a geometry has been reshaped. */
+function weldNormals(geo) {
+  geo.computeVertexNormals();
+  const p = geo.attributes.position, nm = geo.attributes.normal, groups = new Map();
+  for (let i = 0; i < p.count; i++) {
+    const k = `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`;
+    (groups.get(k) || groups.set(k, []).get(k)).push(i);
+  }
+  const v = new THREE.Vector3();
+  for (const ids of groups.values()) {
+    if (ids.length < 2) continue;
+    v.set(0, 0, 0);
+    for (const i of ids) v.x += nm.getX(i), v.y += nm.getY(i), v.z += nm.getZ(i);
+    v.normalize();
+    for (const i of ids) nm.setXYZ(i, v.x, v.y, v.z);
+  }
+  return geo;
+}
+/**
+ * The head: a sphere sculpted by moving its vertices along their direction (so the painted
+ * face's UVs still line up): a brow ridge, eye sockets, cheekbones, a narrower jaw, a chin,
+ * a hint of lips and a fuller back of the skull. The face looks down +z.
+ */
+function sculptHead() {
+  const geo = new THREE.SphereGeometry(1, 44, 32);
+  const p = geo.attributes.position;
+  const b = (x, y, z, cx, cy, cz, r) => Math.exp(-((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) / (r * r));
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    let d = 0;
+    for (const s of [-1, 1]) {
+      d += 0.05 * b(x, y, z, s * 0.3, 0.25, 0.92, 0.2);    // brow ridge
+      d -= 0.045 * b(x, y, z, s * 0.3, 0.1, 0.95, 0.13);   // eye socket
+      d += 0.045 * b(x, y, z, s * 0.5, -0.12, 0.84, 0.22); // cheekbone
+      d -= 0.035 * b(x, y, z, s * 0.78, 0.32, 0.5, 0.25);  // temple
+    }
+    d += 0.04 * b(x, y, z, 0, -0.62, 0.78, 0.2);  // chin
+    d += 0.018 * b(x, y, z, 0, -0.37, 0.93, 0.1); // lips
+    d += 0.035 * b(x, y, z, 0, 0.15, -0.95, 0.5); // back of the skull
+    const t = Math.min(1, Math.max(0, (-0.05 - y) / 0.7)), jaw = 1 - 0.1 * t * t * (3 - 2 * t) * (0.4 + 0.6 * Math.max(0, z));
+    for (const s of [-1, 1]) d += 0.025 * b(x, y, z, s * 0.55, -0.5, 0.6, 0.22); // jaw angle
+    p.setXYZ(i, x * (1 + d) * jaw, y * (1 + d), z * (1 + d));
+  }
+  geo.scale(0.105 * 0.9, 0.105 * 1.1, 0.105);
+  return weldNormals(geo);
+}
+/**
+ * A relaxed left hand (on the figure's +x side): a palm facing the thigh, four two-jointed
+ * fingers curling toward it and an opposable thumb in front. The right hand is its mirror.
+ */
+function handGeo() {
+  const parts = [
+    new THREE.CapsuleGeometry(0.03, 0.035, 4, 12).scale(0.55, 1, 1.18).translate(0, -0.05, 0), // palm
+    new THREE.SphereGeometry(0.02, 10, 8).scale(0.7, 1.1, 1).translate(-0.006, -0.05, 0.022),  // thumb pad
+  ];
+  const L = [0.046, 0.052, 0.049, 0.039];
+  L.forEach((len, i) => {
+    const z = 0.024 - i * 0.016, r = i === 3 ? 0.0075 : 0.0085;
+    const a = V(-0.002, -0.085, z);
+    const k1 = V(-0.002 - Math.sin(0.25) * len * 0.55, -0.085 - Math.cos(0.25) * len * 0.55, z);
+    const k2 = V(k1.x - Math.sin(0.8) * len * 0.45, k1.y - Math.cos(0.8) * len * 0.45, z);
+    parts.push(bone(a, k1, r, 10), bone(k1, k2, r * 0.92, 10));
+  });
+  const t0 = V(-0.008, -0.035, 0.03), t1 = V(-0.018, -0.07, 0.045), t2 = V(-0.03, -0.095, 0.042);
+  parts.push(bone(t0, t1, 0.011, 10), bone(t1, t2, 0.0095, 10));
+  return mergeGeos(parts);
+}
+/** Front-surface depth of a lathe profile at height y (for buttons and lapels). */
+function frontZ(profile, sz, y) {
+  for (let i = 1; i < profile.length; i++) {
+    const [r0, y0] = profile[i - 1], [r1, y1] = profile[i];
+    if (y >= y0 && y <= y1) return (r0 + ((y - y0) / (y1 - y0)) * (r1 - r0)) * sz;
+  }
+  return 0.1;
+}
+/**
+ * Clumps of hair over the cap: flattened ellipsoids lying on the scalp and combed backward,
+ * which break the smooth helmet into locks that catch the light.
+ */
+function hairClumps(seed, n, rad, { top = 0.42, size = 0.032, fringe = 0 } = {}) {
+  const r = rng(seed), out = [];
+  const q = new THREE.Quaternion(), up = V(0, 1, 0);
+  for (let i = 0; i < n + fringe; i++) {
+    const front = i >= n;
+    const th = front ? 0.3 + r() * 0.12 : r() * Math.PI * top;        // angle from the crown
+    const ph = front ? Math.PI / 2 + (r() - 0.5) * 1.6 : r() * Math.PI * 2;
+    const dir = V(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph));
+    if (!front && dir.z > 0.55 && dir.y < 0.75) continue; // keep the forehead clear
+    const s = size * (0.75 + r() * 0.5);
+    const g = new THREE.SphereGeometry(s, 8, 6).scale(0.8, 0.42, 1.9);
+    // lie flat on the scalp, long axis combed back (or down over the brow for the fringe)
+    q.setFromUnitVectors(up, dir);
+    g.applyQuaternion(q);
+    g.rotateY((r() - 0.5) * 0.5);
+    const p = dir.multiply(V(rad * 0.92, rad * 1.1, rad * 1.02));
+    out.push(g.translate(p.x, p.y + 0.012, p.z - 0.008));
+  }
+  return out;
+}
+/** Long hair as separate locks falling down the back, not one slab. */
+function locks(seed, n, len, { width = 0.17, z = -0.075, y = -0.02 } = {}) {
+  const r = rng(seed), out = [];
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1) - 0.5;
+    const x = u * width, zz = z - Math.cos(u * Math.PI) * 0.03;
+    const l = len * (0.85 + r() * 0.3);
+    out.push(bone(V(x * 0.8, y + 0.07, zz + 0.01), V(x * 1.15 + (r() - 0.5) * 0.02, y - l, zz - 0.02 - r() * 0.02), 0.026 + r() * 0.008, 7));
+  }
+  return out;
+}
 function geos() {
   if (G.ready) return G;
   G.ready = true;
-  G.torsoM = lathe([[0.001, -0.02], [0.15, 0], [0.158, 0.08], [0.15, 0.2], [0.168, 0.31], [0.19, 0.41], [0.185, 0.48], [0.13, 0.535], [0.06, 0.56], [0.001, 0.565]], 1.12, 0.66);
-  G.torsoF = lathe([[0.001, -0.02], [0.158, 0], [0.16, 0.07], [0.128, 0.2], [0.145, 0.3], [0.158, 0.38], [0.152, 0.46], [0.11, 0.52], [0.055, 0.545], [0.001, 0.55]], 1.1, 0.68);
+  const PM = [[0.001, -0.02], [0.15, 0], [0.158, 0.08], [0.15, 0.2], [0.168, 0.31], [0.19, 0.41], [0.185, 0.48], [0.13, 0.535], [0.06, 0.56], [0.001, 0.565]];
+  const PF = [[0.001, -0.02], [0.158, 0], [0.16, 0.07], [0.128, 0.2], [0.145, 0.3], [0.158, 0.38], [0.152, 0.46], [0.11, 0.52], [0.055, 0.545], [0.001, 0.55]];
+  G.torsoM = lathe(PM, 1.12, 0.66);
+  G.torsoF = lathe(PF, 1.1, 0.68);
+  // clothing detail merged into the torso so it costs no extra draw: a ribbed crew collar on
+  // tees, a shirt collar and buttons, jacket lapels and a hem
+  G.torsoTop = {};
+  for (const [key, base, prof, sz, top, cy] of [['M', G.torsoM, PM, 0.66, 0.535, 0.553], ['F', G.torsoF, PF, 0.68, 0.52, 0.537]]) {
+    const ring = (r, tube, y) => new THREE.TorusGeometry(r, tube, 6, 28).rotateX(Math.PI / 2).translate(0, y, 0.002);
+    const buttons = [0.44, 0.36, 0.28, 0.2, 0.12].map((y) => new THREE.SphereGeometry(0.0065, 6, 4).scale(1, 1, 0.5).translate(0, y, frontZ(prof, sz, y) + 0.002));
+    const lapel = (s) => {
+      const a = V(s * 0.075, top - 0.02, frontZ(prof, sz, top - 0.02) - 0.005), b = V(s * 0.02, 0.24, frontZ(prof, sz, 0.24) + 0.004);
+      const g = new THREE.BoxGeometry(0.042, a.distanceTo(b), 0.012);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), a.clone().sub(b).normalize()));
+      return g.translate((a.x + b.x) / 2 + s * 0.012, (a.y + b.y) / 2, (a.z + b.z) / 2 + 0.006);
+    };
+    const hem = new THREE.TorusGeometry(prof[1][0] * 1.0, 0.009, 5, 32).rotateX(Math.PI / 2).scale(key === 'M' ? 1.12 : 1.1, 1, sz).translate(0, 0.01, 0);
+    G.torsoTop[key] = {
+      tee: mergeGeos([base, ring(0.058, 0.01, cy), hem]),
+      tank: mergeGeos([base, hem]),
+      shirt: mergeGeos([base, ring(0.061, 0.015, cy), hem, ...buttons]),
+      jacket: mergeGeos([base, ring(0.066, 0.018, cy - 0.006), lapel(1), lapel(-1), hem]),
+    };
+  }
   G.pelvisM = lathe([[0.001, -0.1], [0.11, -0.09], [0.16, -0.04], [0.162, 0.04], [0.152, 0.1], [0.001, 0.1]], 1.12, 0.7);
   G.pelvisF = lathe([[0.001, -0.1], [0.12, -0.09], [0.175, -0.04], [0.172, 0.03], [0.16, 0.1], [0.001, 0.1]], 1.12, 0.72);
   G.neck = new THREE.CylinderGeometry(0.048, 0.056, 0.12, 12).translate(0, 0.02, 0);
-  G.head = new THREE.SphereGeometry(0.105, 32, 24).scale(0.9, 1.1, 1.0);
-  // nose, ears and jaw share the head mesh's skin but read the plain-skin corner of the face map
+  G.head = sculptHead();
+  // nose (bridge, tip and nostril wings), ears with a rim, and the jaw: they share the head's
+  // skin but read the plain-skin corner of the face map
+  const ear = (s) => [
+    new THREE.SphereGeometry(0.022, 12, 8).scale(0.4, 1, 0.75).translate(s * 0.092, 0.004, -0.006),
+    new THREE.TorusGeometry(0.016, 0.0045, 5, 14, Math.PI * 1.4).rotateZ(-0.7 * Math.PI / 2).rotateY(s * Math.PI / 2).scale(1, 1.25, 1).translate(s * 0.097, 0.006, -0.006),
+  ];
   G.headBits = flatUV(mergeGeos([
-    new THREE.ConeGeometry(0.017, 0.045, 10).rotateX(Math.PI / 2 + 0.35).translate(0, 0.0, 0.106),
-    new THREE.SphereGeometry(0.022, 10, 8).scale(0.45, 1, 0.8).translate(0.094, 0.005, -0.005),
-    new THREE.SphereGeometry(0.022, 10, 8).scale(0.45, 1, 0.8).translate(-0.094, 0.005, -0.005),
-    new THREE.SphereGeometry(0.075, 18, 12).scale(1, 0.75, 1).translate(0, -0.06, 0.02),
+    bone(V(0, 0.014, 0.1), V(0, -0.014, 0.113), 0.0075, 10),
+    new THREE.SphereGeometry(0.0105, 12, 8).scale(1, 0.9, 1).translate(0, -0.017, 0.111),
+    new THREE.SphereGeometry(0.0062, 8, 6).scale(1.1, 0.75, 1).translate(0.0095, -0.022, 0.105),
+    new THREE.SphereGeometry(0.0062, 8, 6).scale(1.1, 0.75, 1).translate(-0.0095, -0.022, 0.105),
+    ...ear(1), ...ear(-1),
   ]));
   G.upperArm = limb(0.048, 0.04, 0.27);
   G.foreArm = limb(0.039, 0.031, 0.24);
-  G.hand = mergeGeos([new THREE.SphereGeometry(0.045, 12, 10).scale(0.72, 1.35, 0.42).translate(0, -0.055, 0), new THREE.CapsuleGeometry(0.012, 0.04, 3, 6).rotateZ(0.5).translate(0.03, -0.04, 0.01)]);
+  G.handL = handGeo();
+  G.handR = mirrorX(G.handL);
   G.shoulder = new THREE.SphereGeometry(0.056, 16, 12).scale(1, 0.85, 0.95);
   G.sleeveShort = limb(0.053, 0.056, 0.12).translate(0, -0.025, 0);
   G.sleeveUpper = limb(0.053, 0.05, 0.26).translate(0, -0.01, 0);
-  G.sleeveFore = limb(0.049, 0.042, 0.23);
+  G.sleeveFore = mergeGeos([limb(0.049, 0.042, 0.23), new THREE.TorusGeometry(0.043, 0.008, 5, 18).rotateX(Math.PI / 2).translate(0, -0.215, 0)]);
   G.thigh = limb(0.085, 0.058, 0.44);
   G.shin = limb(0.056, 0.042, 0.42);
   G.trouserThigh = limb(0.092, 0.066, 0.44);
   G.trouserShin = limb(0.064, 0.058, 0.4);
   G.shortsLeg = limb(0.098, 0.085, 0.2);
   G.shoe = mergeGeos([
-    new THREE.SphereGeometry(0.055, 14, 10).scale(0.95, 0.6, 2.1).translate(0, -0.015, 0.05),
-    new THREE.BoxGeometry(0.1, 0.022, 0.255).translate(0, -0.04, 0.05),
+    new THREE.SphereGeometry(0.055, 16, 10).scale(0.95, 0.6, 2.1).translate(0, -0.015, 0.05),
+    new THREE.SphereGeometry(0.05, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.9, 1.1).translate(0, -0.02, -0.025), // heel counter
+  ]);
+  // the sole (rounded slab with a toe spring) and the laces share one contrasting material
+  G.sole = mergeGeos([
+    new THREE.CapsuleGeometry(0.05, 0.16, 3, 12).rotateX(Math.PI / 2).scale(1.04, 0.26, 1).translate(0, -0.04, 0.05),
+    ...[0.045, 0.07, 0.095].map((z) => new THREE.BoxGeometry(0.05, 0.006, 0.008).rotateX(-0.45).translate(0, -0.013 + 0.033 * Math.sqrt(1 - ((z - 0.05) / 0.1155) ** 2), z)),
+  ]);
+  // a belt around the waistband, with a buckle at the front
+  G.belt = mergeGeos([
+    new THREE.CylinderGeometry(0.165, 0.167, 0.036, 32, 1, true).scale(1.12, 1, 0.71).translate(0, 0.05, 0),
+    new THREE.BoxGeometry(0.045, 0.032, 0.008).translate(0, 0.05, 0.121),
   ]);
   G.skirt = new THREE.CylinderGeometry(0.17, 0.27, 0.42, 24, 1, true).scale(1.1, 1, 0.8).translate(0, -0.23, 0);
   G.dressSkirt = new THREE.CylinderGeometry(0.17, 0.3, 0.55, 24, 1, true).scale(1.1, 1, 0.8).translate(0, -0.3, 0);
   // hair styles
   const cap = (r, len, back = -0.5) => new THREE.SphereGeometry(r * 0.965, 26, 14, 0, Math.PI * 2, 0, Math.PI * len).scale(0.92, 1.1, 1.02).rotateX(back);
+  const curls = (seed, n, rad, sz) => {
+    const r = rng(seed);
+    return Array.from({ length: n }, () => {
+      const th = r() * 1.45, ph = r() * Math.PI * 2;
+      const d = V(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph));
+      if (d.z > 0.6 && d.y < 0.7) d.z *= -1; // keep the face clear
+      return new THREE.SphereGeometry(sz * (0.8 + r() * 0.4), 8, 6).translate(d.x * rad * 0.92, d.y * rad * 1.1 + 0.012, d.z * rad - 0.015);
+    });
+  };
   G.hair = {
-    short: cap(0.112, 0.5).translate(0, 0.012, -0.008),
+    short: mergeGeos([cap(0.112, 0.5).translate(0, 0.012, -0.008), ...hairClumps(11, 26, 0.113, { top: 0.44, size: 0.03, fringe: 4 })]),
     buzz: cap(0.108, 0.48).translate(0, 0.006, -0.004),
-    curly: mergeGeos([cap(0.116, 0.52).translate(0, 0.012, -0.01), ...Array.from({ length: 14 }, (_, i) => {
-      const a = (i / 14) * Math.PI * 2, e = 0.35 + (i % 3) * 0.2;
-      return new THREE.SphereGeometry(0.03, 8, 6).translate(Math.cos(a) * 0.085 * Math.cos(e), 0.06 + Math.sin(e) * 0.07, Math.sin(a) * 0.085 * Math.cos(e) - 0.015);
-    })]),
-    long: mergeGeos([cap(0.114, 0.55, -0.55).translate(0, 0.01, -0.01), new THREE.CapsuleGeometry(0.085, 0.2, 4, 14).scale(1.25, 1, 0.55).translate(0, -0.08, -0.06)]),
-    bob: mergeGeos([cap(0.116, 0.6, -0.6).translate(0, 0.008, -0.008)]),
-    bun: mergeGeos([cap(0.112, 0.52).translate(0, 0.012, -0.008), new THREE.SphereGeometry(0.048, 14, 10).translate(0, 0.1, -0.085)]),
-    ponytail: mergeGeos([cap(0.112, 0.52).translate(0, 0.012, -0.008), new THREE.CapsuleGeometry(0.03, 0.2, 4, 10).rotateX(0.35).translate(0, -0.02, -0.14)]),
+    curly: mergeGeos([cap(0.116, 0.52).translate(0, 0.012, -0.01), ...curls(5, 44, 0.112, 0.026)]),
+    long: mergeGeos([cap(0.114, 0.55, -0.55).translate(0, 0.01, -0.01), ...hairClumps(21, 18, 0.115, { top: 0.4, size: 0.03, fringe: 3 }), ...locks(23, 9, 0.2)]),
+    bob: mergeGeos([cap(0.116, 0.6, -0.6).translate(0, 0.008, -0.008), ...hairClumps(31, 16, 0.117, { top: 0.4, size: 0.03, fringe: 5 }), ...locks(33, 7, 0.05, { width: 0.2, y: -0.01, z: -0.06 })]),
+    bun: mergeGeos([cap(0.112, 0.52).translate(0, 0.012, -0.008), ...hairClumps(41, 18, 0.113, { top: 0.42, size: 0.028 }), new THREE.SphereGeometry(0.048, 14, 10).translate(0, 0.1, -0.085), new THREE.TorusGeometry(0.044, 0.008, 6, 18).rotateX(0.9).translate(0, 0.09, -0.07)]),
+    ponytail: mergeGeos([cap(0.112, 0.52).translate(0, 0.012, -0.008), ...hairClumps(51, 18, 0.113, { top: 0.42, size: 0.028 }),
+      new THREE.TorusGeometry(0.022, 0.007, 6, 14).rotateX(Math.PI / 2 - 0.4).translate(0, 0.0, -0.125),
+      bone(V(0, -0.005, -0.13), V(0, -0.1, -0.16), 0.028, 9), bone(V(0, -0.1, -0.16), V(0, -0.22, -0.155), 0.022, 9)]),
   };
   G.capHat = mergeGeos([cap(0.118, 0.42, -0.25).translate(0, 0.02, 0), new THREE.CylinderGeometry(0.09, 0.09, 0.012, 20, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 0.9).translate(0, 0.045, 0.09)]);
   G.shades = mergeGeos([
@@ -243,6 +417,7 @@ export function buildPerson(lookIn) {
   const BIG = new Set();
   const add = (geo, m, parent, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = BIG.has(geo); parent.add(o); return o; };
   for (const k of ['torsoM', 'torsoF', 'pelvisM', 'pelvisF', 'head', 'thigh', 'shin', 'trouserThigh', 'trouserShin', 'skirt', 'dressSkirt']) BIG.add(g[k]);
+  for (const v of Object.values(g.torsoTop)) for (const t of Object.values(v)) BIG.add(t);
   const skin = skinMat(look.skin);
   const top = look.bottomType === 'dress' ? cloth(look.top) : cloth(look.top, look.topType === 'jacket' ? 0.7 : 0.85);
   const bottom = cloth(look.bottom, look.bottomType === 'jeans' ? 0.9 : 0.8);
@@ -252,9 +427,10 @@ export function buildPerson(lookIn) {
   add(F ? g.pelvisF : g.pelvisM, pelvisMat, hips);
   if (look.bottomType === 'skirt') add(g.skirt, bottom, hips, 0, 0.04, 0);
   if (look.bottomType === 'dress') add(g.dressSkirt, top, hips, 0, 0.06, 0);
+  if (look.bottomType === 'jeans' || look.bottomType === 'trousers' || look.bottomType === 'shorts') add(g.belt, mat(look.belt ?? 0x2a1d16, 0.55), hips);
 
   const chest = new THREE.Group(); chest.position.y = 0.08; hips.add(chest);
-  add(F ? g.torsoF : g.torsoM, look.topType === 'tank' && !F ? top : top, chest);
+  add((g.torsoTop[F ? 'F' : 'M'][look.topType] || (F ? g.torsoF : g.torsoM)), top, chest);
   if (look.topType === 'jacket') {
     // an open jacket: a contrasting shirt panel down the front
     add(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.045, 0.5), new THREE.Vector2(0.045, 0.5), new THREE.Vector2(0.018, 0.12), new THREE.Vector2(-0.018, 0.12)])).translate(0, 0, 0.118), cloth(look.inner), chest);
@@ -289,7 +465,7 @@ export function buildPerson(lookIn) {
     if (longSleeve) add(g.sleeveFore, top, el);
     else add(g.foreArm, skin, el);
     const hand = new THREE.Group(); hand.position.y = -0.25; el.add(hand);
-    add(g.hand, skin, hand);
+    add(s === 1 ? g.handL : g.handR, skin, hand);
 
     const hp = new THREE.Group(); hp.position.set(s * (F ? 0.088 : 0.092), -0.04, 0); hips.add(hp);
     const bare = look.bottomType === 'shorts' || look.bottomType === 'skirt' || look.bottomType === 'dress';
@@ -301,6 +477,7 @@ export function buildPerson(lookIn) {
     else add(g.trouserShin, bottom, kn, 0, -0.01, 0);
     const ft = new THREE.Group(); ft.position.y = -0.39; kn.add(ft);
     add(g.shoe, mat(look.shoes, 0.55), ft);
+    add(g.sole, mat(new THREE.Color(look.shoes).getHSL({}).l > 0.6 ? 0x5a4636 : 0xf2efe6, 0.8), ft);
     limbs['arm' + name] = sh; limbs['elbow' + name] = el; limbs['hand' + name] = hand;
     limbs['hip' + name] = hp; limbs['knee' + name] = kn; limbs['foot' + name] = ft;
   }

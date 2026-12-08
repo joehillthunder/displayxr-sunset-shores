@@ -30,7 +30,7 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
 | `js/vehicles.js` | `CARS` specs, extruded car models, `Car` arcade physics (world-frame velocity, grip → drifts), `Heli` |
 | `js/ai.js` | `steerTo`, `TrafficDriver` (right-hand lanes, random turns), `PoliceDriver`, `RacerDriver` |
 | `js/police.js` | Heat 0–5, witnesses (`report()` → peds phone it in), suspect description, spawn/despawn cruisers, police heli + searchlight, line-of-sight search timer, arrest meter |
-| `js/people.js` | Jointed `Person` (lathed torso/pelvis, tapered limbs, painted canvas faces, 8 hairstyles, layered clothes, gait), `Pedestrians` (sidewalk loops, flee, knocked down then get up) |
+| `js/people.js` | Jointed `Person` (lathed torso/pelvis, tapered limbs, sculpted head under a painted canvas face, jointed fingers and thumb, clumped/curly/locked hair, collars, cuffs, lapels, belts, soles and laces, gait), `Pedestrians` (sidewalk loops, flee, knocked down then get up) |
 | `js/parkour.js` | On-foot movement: jog/sprint, double jump + flip, car-hood roll, wall climb + mantle (any `Solids` box, roofs are floors), landing roll; `ParkourDemo` = the scripted parkour break in `?auto` |
 | `js/gadgets.js` | 5 gadgets (fireworks, paint, gravity gun, shock pulse, meteor flare), keys 1–5/Tab + G; demo-mode showcase every 11 s |
 | `js/missions.js` | Marker beams; race, parcel, sky tour, getaway, Wave Runner, Tide Run (duo), High Dive |
@@ -50,7 +50,12 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
 - `sky.js` patches three's fog chunks globally (ray-length haze, height falloff, sun scattering) via
   shared plain-object uniforms `fogSun`/`fogSunCol`; any new built-in material picks it up.
 - Facades (`facadeMaterial`) do interior mapping in the fragment shader, anti-aliased with `fwidth`: far windows fade
-  to their average (`lod`) so towers don't sparkle; keep that when adding facade detail. Roads use `wetRoad` (uWet).
+  to their average (`lod`) so towers don't sparkle; keep that when adding facade detail.
+- `flushDetails()` (city.js) adds instanced cornices, parapets, floor ledges, condo balconies with glass rails,
+  striped awnings, glass-tower fins and roof water tanks. Ledges sit on the shader's floor lines (`y0 + 0.2 + k*floorH`).
+  It places things with a position hash, never `this.r`, so the city's random sequence and every spawn stay put.
+- The head is a sphere sculpted along its vertex directions so the face texture's UVs still line up; clothing detail is
+  merged into the torso/sleeve geometry (no extra draws). Left and right hands are mirrors (`mirrorX` keeps the winding). Roads use `wetRoad` (uWet).
 - Shadow camera is snapped to texels (sky.js); ground decals use polygonOffset; no strobing lights (read as flicker).
 - Parkour sets pose flags on the Person (`spinX`/`spinZ`/`tuck`/`climbing`/`mantle`); `Person.parkourPose` turns them into
   a pose and spins about the hips. Demo mode takes a parkour break every ~75 s (first at ~38 s); every phase has a timeout.

@@ -23,6 +23,9 @@ as a booth loop. `?trailer=0` shows the plain title menu instead.
 - **Shoreline feed** (P): a parody social feed that posts your stunts, with snapshots and likes.
 - **Living world:** gators and flamingos in the marsh, pelicans and gulls on the beach, camera drones,
   a volleyball net with a ball you can head or drive into, fuel with two Sunfuel stations.
+- **Detailed, still procedural:** buildings get cornices, floor ledges, wrap-around condo balconies with glass
+  rails, striped shop awnings and roof water tanks; people have sculpted faces, jointed fingers, clumped hair,
+  collars, belts and two-tone sneakers. No model files: it is all built in code.
 - Missions: a street race against three rivals, a hot-parcel delivery, a helicopter ring tour, a getaway,
   Wave Runner (jet ski rings), Tide Run (a two-hero crate hand-off) and High Dive (off the pier tower).
 - A day/night cycle: golden-hour sunset, then lit windows, neon hotel signs, street-lamp pools and a
