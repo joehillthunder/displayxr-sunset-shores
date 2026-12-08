@@ -44,7 +44,12 @@ export class ChaseCam {
     // where to sit
     let dist, height, lookUp;
     const modeK = [1, 1.6, 0.65][this.mode];
-    if (p.mode === 'car') {
+    if (p.mode === 'boat') {
+      const v = p.vehicle;
+      this.yaw += angleDiff(this.yaw, v.yaw) * Math.min(1, dt * 2.4);
+      dist = (7.2 + v.speed * 0.08 + (v.air > 0 ? 3 : 0)) * this.zoom * modeK * (v.spec.L > 5 ? 1.15 : 1);
+      height = 1.8; lookUp = 1.3;
+    } else if (p.mode === 'car') {
       const v = p.vehicle;
       // look along the velocity when sliding or reversing slowly, otherwise behind the car
       let head = v.yaw;
@@ -96,7 +101,7 @@ export class ChaseCam {
     this.cam.lookAt(this.look);
     // speed widens the lens a touch
     const v = game.player.vehicle;
-    const fov = 55 + (v && v.kind === 'car' ? clamp((v.speed - 15) / 45, 0, 1) * 9 : 0);
+    const fov = 55 + (v && (v.kind === 'car' || v.kind === 'boat') ? clamp((v.speed - 15) / (v.kind === 'boat' ? 25 : 45), 0, 1) * 9 : 0);
     if (Math.abs(this.cam.fov - fov) > 0.05) { this.cam.fov += (fov - this.cam.fov) * Math.min(1, dt * 3); this.cam.updateProjectionMatrix(); }
     game.stage.focusDist = clamp(this.cam.position.distanceTo(this.look), 2, 60);
   }

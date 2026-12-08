@@ -21,6 +21,21 @@ export const EDGE = 300; // the island's promenade ends here (west, north, south
 export const SHORE_X = 334; // east: sand meets deep water
 export const PIER = { x0: 300, x1: 420, hw: 7, px0: 420, px1: 480, phw: 25, y: 0.7 };
 export const N = ROADS.length;
+// the marina jetty off the beach, north of the pier
+export const JETTY = { x0: 318, x1: 374, z0: 36, z1: 40, y: 0.7 };
+// Saltgrass Marsh: a lagoon inside block (0, 4) on the west side, ringed with mangroves and reeds
+export const MARSH = { x: -240, z: 80, y: 0.02, dock: { x0: -242.5, x1: -237.5, z0: 88, z1: 109, y: 0.57 } };
+export const marshR = (a) => 23 + 2.5 * Math.sin(3 * a) + 1.5 * Math.sin(5 * a + 1);
+export const inMarsh = (x, z) => {
+  const dx = x - MARSH.x, dz = z - MARSH.z;
+  return dx * dx + dz * dz < 28 * 28 && Math.hypot(dx, dz) < marshR(Math.atan2(dz, dx));
+};
+// floating jump ramps out at sea: { x, z, yaw (the run-up direction), len, w, h }
+export const RAMPS = [
+  { x: 430, z: 95, yaw: Math.atan2(60, 50), len: 11, w: 7, h: 2.6 },
+  { x: 440, z: -125, yaw: Math.atan2(-80, -70), len: 11, w: 7, h: 2.6 },
+  { x: 395, z: 175, yaw: 0, len: 11, w: 7, h: 2.6 },
+];
 
 /** The beach: sand falls gently from the promenade and meets the sea near SHORE_X. */
 export const sandY = (x) => Math.max(SEA_Y - 1.2, -(x - EDGE) * 0.028);
@@ -69,6 +84,7 @@ export function blockKind(i, j) {
   if (i === 1 && j === 3) return 'police';
   if (i === 5 && j === 6) return 'heliport';
   if (i === 2 && j === 5) return 'park';
+  if (i === 0 && j === 4) return 'marsh';
   if (i === 6) return 'beachfront';
   if (i <= 1 && j <= 1) return 'docks';
   if (i >= 2 && i <= 4 && j >= 2 && j <= 4) return 'downtown';
@@ -395,7 +411,7 @@ export class City {
     this.uWet = { value: 0.35 };
     this.neons = []; // { mat, base: Color, flicker }
     this.nightFades = []; // { mat, prop, max }
-    this.spawns = { parked: [], helis: [], policeCars: [] };
+    this.spawns = { parked: [], helis: [], policeCars: [], boats: [] };
     this.landmarks = [];
     this.lots = []; // building footprints, for the minimap
     this.bld = []; // { x, z, w, d, h, y, color, style }
@@ -411,6 +427,8 @@ export class City {
     this.buildEdges();
     this.buildBeach();
     this.buildPier();
+    this.buildMarina();
+    this.buildRamps();
     this.buildLamps();
     this.flushBuildings();
     this.flushProps();
@@ -425,10 +443,26 @@ export class City {
   groundAt(x, z) {
     if (x >= PIER.x0 && x <= PIER.x1 && Math.abs(z) <= PIER.hw) return PIER.y;
     if (x >= PIER.px0 && x <= PIER.px1 && Math.abs(z) <= PIER.phw) return PIER.y;
+    if (x >= JETTY.x0 && x <= JETTY.x1 && z >= JETTY.z0 && z <= JETTY.z1) return JETTY.y;
+    if (Math.abs(x - MARSH.x) < 30 && Math.abs(z - MARSH.z) < 30) {
+      const D = MARSH.dock;
+      if (x >= D.x0 && x <= D.x1 && z >= D.z0 && z <= D.z1) return D.y;
+      if (inMarsh(x, z)) return MARSH.y - 1.7;
+    }
     if (x > EDGE) return sandY(x);
     if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) return SEA_Y - 3;
     if (onRoad(x, z)) return 0;
     return SLAB_H;
+  }
+
+  /**
+   * The water surface at (x, z) if there is open water at least `depth` deep there (the sea or
+   * the marsh lagoon), else null. Boats float on it and people swim in it.
+   */
+  waterAt(x, z, depth = 0.3) {
+    const gy = this.groundAt(x, z);
+    if (Math.abs(x - MARSH.x) < 30 && Math.abs(z - MARSH.z) < 30 && inMarsh(x, z)) return gy < MARSH.y - depth ? MARSH.y : null;
+    return gy < SEA_Y - depth ? SEA_Y : null;
   }
 
   /** Top of whatever is under (x, z): a roof, the ground or the sea. For helicopters. */
@@ -445,11 +479,12 @@ export class City {
    * Push a circle at (x, z), radius r, standing at height y out of every solid it overlaps.
    * Returns null or { x, z (corrected), nx, nz (summed normal), depth }.
    */
-  collideCircle(x, z, r, y = 0) {
+  collideCircle(x, z, r, y = 0, skipBound = false) {
     const q = this.solids.query(x, z, r + 1, this._c || (this._c = []));
     let px = x, pz = z, nx = 0, nz = 0, depth = 0;
     for (const b of q) {
       if (y >= b.h - 0.05) continue;
+      if (skipBound && b.bound) continue;
       if (b.y0 !== undefined && y + 1.5 < b.y0) continue;
       const cx = clamp(px, b.x0, b.x1), cz = clamp(pz, b.z0, b.z1);
       let dx = px - cx, dz = pz - cz;
@@ -568,6 +603,7 @@ export class City {
       this.landmarks.push({ name: 'Palmetto Park', x: (x0 + x1) / 2, z: (z0 + z1) / 2 });
       return;
     }
+    if (kind === 'marsh') { this.buildMarsh(x0, z0, x1, z1); return; }
     this.slab(x0, z0, x1, z1, this._walkMat);
     const inX0 = x0 + 4, inX1 = x1 - 4, inZ0 = z0 + 4, inZ1 = z1 - 4;
     const cxB = (x0 + x1) / 2, czB = (z0 + z1) / 2;
@@ -916,6 +952,163 @@ export class City {
     this.landmarks.push({ name: 'Sunset Pier', x: 440, z: 0, icon: 'pier' });
   }
 
+  // ── water features ─────────────────────────────────────────────────────────────────────
+  /** A wooden jetty with boats moored along it, off the beach north of the pier. */
+  buildMarina() {
+    const J = JETTY;
+    const wood = new THREE.MeshStandardMaterial({ color: 0xa27f58, roughness: 0.85 });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(J.x1 - J.x0, 0.35, J.z1 - J.z0), wood);
+    deck.position.set((J.x0 + J.x1) / 2, J.y - 0.175, (J.z0 + J.z1) / 2);
+    deck.castShadow = deck.receiveShadow = true;
+    this.root.add(deck);
+    const piles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.22, 4.4, 6), new THREE.MeshStandardMaterial({ color: 0x5b4a3a, roughness: 1 }), 40);
+    const m = new THREE.Matrix4();
+    let k = 0;
+    for (let x = J.x0 + 6; x <= J.x1; x += 7) for (const z of [J.z0 + 0.2, J.z1 - 0.2]) { m.makeTranslation(x, J.y - 1.2, z); piles.setMatrixAt(k++, m); }
+    piles.count = k;
+    this.root.add(piles);
+    // bollards with a white band
+    for (let x = J.x0 + 26; x <= J.x1 - 2; x += 10) for (const z of [J.z0 + 0.3, J.z1 - 0.3]) this.boxes.push({ x, y: J.y, z, w: 0.3, h: 0.5, d: 0.3, color: 0xf2f0ea, kind: 'pole' });
+    this.addBoard('SHORELINE MARINA · BOATS & JET SKIS', '#0b4f6c', '#ffffff', J.x0 + 6, J.y + 2.6, J.z1 + 0.05, 0, 12, 1.4);
+    this.boxes.push({ x: J.x0 + 6, y: J.y, z: J.z1, w: 0.2, h: 3.3, d: 0.2, color: 0xffffff, kind: 'pole' });
+    for (const [type, x, z, yaw] of [
+      ['speedboat', 344, J.z1 + 3.4, Math.PI / 2], ['speedboat', 354, J.z1 + 3.4, Math.PI / 2], ['speedboat', 364, J.z1 + 3.4, Math.PI / 2],
+      ['jetski', 346, J.z0 - 2.2, Math.PI / 2], ['jetski', 352, J.z0 - 2.2, Math.PI / 2], ['jetski', 358, J.z0 - 2.2, Math.PI / 2],
+    ]) this.spawns.boats.push({ type, x, z, yaw });
+    this.landmarks.push({ name: 'Shoreline Marina', x: (J.x0 + J.x1) / 2 + 10, z: J.z1, icon: 'boat' });
+  }
+
+  /** Inflatable jump ramps floating off the beach: hit one at speed for big air. */
+  buildRamps() {
+    const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(1, 0), new THREE.Vector2(1, 1)]);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5);
+    geo.rotateY(-Math.PI / 2); // profile x → +z (along the run), extrusion → x (across)
+    const mat = new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.55 });
+    const white = new THREE.MeshStandardMaterial({ color: 0xf6f4ee, roughness: 0.5 });
+    for (const R of RAMPS) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(geo, mat);
+      body.scale.set(R.w, R.h + 0.5, R.len);
+      body.position.set(0, -0.5, -R.len / 2);
+      // white side tubes
+      for (const s of [-1, 1]) {
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, Math.hypot(R.len, R.h) + 0.6, 12).rotateX(Math.PI / 2 - Math.atan2(R.h, R.len)), white);
+        tube.position.set(s * (R.w / 2 + 0.3), R.h / 2 - 0.1, 0);
+        g.add(tube);
+      }
+      g.add(body);
+      g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      g.position.set(R.x, SEA_Y, R.z);
+      g.rotation.y = R.yaw;
+      this.root.add(g);
+      R.mesh = g;
+    }
+  }
+
+  /**
+   * Saltgrass Marsh: a lagoon in a ring of mud banks, mangroves and reeds, with a boardwalk dock
+   * where the fan-boats are moored. Its water sits just above street level (MARSH.y), so the
+   * island's ground plane never shows through.
+   */
+  buildMarsh(x0, z0, x1, z1) {
+    const r = this.r;
+    const W = x1 - x0;
+    // a sidewalk ring where the pedestrians walk, grass and mud inside it
+    for (const [a, b, c, d] of [[x0, z0, x1, z0 + 4], [x0, z1 - 4, x1, z1], [x0, z0 + 4, x0 + 4, z1 - 4], [x1 - 4, z0 + 4, x1, z1 - 4]]) this.slab(a, b, c, d, this._walkMat);
+    const pond = [];
+    for (let k = 0; k < 72; k++) {
+      const a = (k / 72) * Math.PI * 2, R = marshR(a);
+      pond.push(new THREE.Vector2(MARSH.x + Math.cos(a) * R, -(MARSH.z + Math.sin(a) * R)));
+    }
+    const outer = new THREE.Shape([new THREE.Vector2(x0 + 4, -(z0 + 4)), new THREE.Vector2(x1 - 4, -(z0 + 4)), new THREE.Vector2(x1 - 4, -(z1 - 4)), new THREE.Vector2(x0 + 4, -(z1 - 4))]);
+    outer.holes.push(new THREE.Path(pond));
+    const gt = T.grassTexture(); gt.repeat.set(0.12, 0.12);
+    const bank = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: SLAB_H, bevelEnabled: false }).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ map: gt, color: 0x9a9a70, roughness: 1 }));
+    bank.receiveShadow = true;
+    this.root.add(bank);
+    // the lagoon: dark tea-coloured water with the sea's moving normals
+    const nt = T.waterNormalTexture(); nt.repeat.set(0.15, 0.15);
+    this.marshNormal = nt;
+    const water = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pond)).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0x24402f, roughness: 0.06, metalness: 0.2, normalMap: nt, normalScale: new THREE.Vector2(0.35, 0.35) }));
+    water.position.y = MARSH.y;
+    water.receiveShadow = true;
+    this.root.add(water);
+    // mud fringe: a darker ring just inside the bank
+    const fringe = [];
+    for (let k = 0; k < 72; k++) { const a = (k / 72) * Math.PI * 2, R = marshR(a) - 1.6; fringe.push(new THREE.Vector2(MARSH.x + Math.cos(a) * R, -(MARSH.z + Math.sin(a) * R))); }
+    const ring = new THREE.Shape(pond); ring.holes.push(new THREE.Path(fringe.slice().reverse()));
+    const mud = new THREE.Mesh(new THREE.ShapeGeometry(ring).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3b3322, roughness: 0.4, transparent: true, opacity: 0.75, depthWrite: false }));
+    mud.position.y = MARSH.y + 0.01;
+    this.root.add(mud);
+    // boardwalk dock
+    const D = MARSH.dock;
+    const wood = new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.9 });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(D.x1 - D.x0, 0.25, D.z1 - D.z0), wood);
+    deck.position.set((D.x0 + D.x1) / 2, D.y - 0.125, (D.z0 + D.z1) / 2);
+    deck.castShadow = deck.receiveShadow = true;
+    this.root.add(deck);
+    for (let z = D.z0 + 1; z < D.z1; z += 4) for (const x of [D.x0 + 0.2, D.x1 - 0.2]) this.boxes.push({ x, y: MARSH.y - 1, z, w: 0.25, h: D.y + 1.6, d: 0.25, color: 0x5b4a3a, kind: 'pole' });
+    this.addBoard('SALTGRASS MARSH · FAN-BOAT RIDES', '#2f4a2a', '#f3e9c6', (D.x0 + D.x1) / 2, D.y + 2.5, D.z1 - 0.3, Math.PI, 11, 1.4);
+    this.spawns.boats.push({ type: 'fanboat', x: D.x0 - 2.6, z: 92, yaw: Math.PI }, { type: 'fanboat', x: D.x1 + 2.6, z: 92, yaw: Math.PI });
+    // mangroves on the banks and standing in the shallows, reeds in clumps along the edge
+    this.mangroves = [];
+    for (let k = 0; k < 26; k++) {
+      const a = r() * Math.PI * 2, R = marshR(a) + (r() < 0.45 ? -2 - r() * 3 : 1 + r() * 4);
+      const x = MARSH.x + Math.cos(a) * R, z = MARSH.z + Math.sin(a) * R;
+      if (x > D.x0 - 4 && x < D.x1 + 4 && z > D.z0 - 4) continue;
+      const s = 0.8 + r() * 0.7;
+      this.mangroves.push({ x, z, s, rot: r() * 6.28 });
+      this.solids.add({ x0: x - 0.6 * s, x1: x + 0.6 * s, z0: z - 0.6 * s, z1: z + 0.6 * s, h: 5 * s, prop: true });
+    }
+    this.reeds = [];
+    for (let c = 0; c < 40; c++) {
+      const a = r() * Math.PI * 2, R = marshR(a) + (r() - 0.6) * 3;
+      for (let k = 0; k < 9; k++) this.reeds.push({ x: MARSH.x + Math.cos(a) * R + (r() - 0.5) * 2.2, z: MARSH.z + Math.sin(a) * R + (r() - 0.5) * 2.2, h: 1 + r() * 1.3, lean: (r() - 0.5) * 0.3, rot: r() * 6.28 });
+    }
+    this.buildMarshPlants();
+    for (let k = 0; k < 6; k++) this.addPalm(x0 + 6 + r() * (W - 12), z0 + 2);
+    this.landmarks.push({ name: 'Saltgrass Marsh', x: MARSH.x, z: MARSH.z, icon: 'marsh' });
+  }
+
+  buildMarshPlants() {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler();
+    // a mangrove: a short trunk on arching prop roots, under a wide, low canopy
+    const roots = [];
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      roots.push(new THREE.CylinderGeometry(0.05, 0.09, 1.9, 5).rotateZ(0.55).translate(0.55, 0.6, 0).rotateY(a));
+    }
+    roots.push(new THREE.CylinderGeometry(0.13, 0.2, 2.4, 7).translate(0, 2.2, 0));
+    const trunkG = mergeGeos(roots);
+    trunkG.computeVertexNormals();
+    const canopyG = mergeGeos([
+      new THREE.IcosahedronGeometry(1.8, 1).scale(1.3, 0.6, 1.2).translate(0, 3.8, 0),
+      new THREE.IcosahedronGeometry(1.3, 1).scale(1.2, 0.65, 1.1).translate(0.9, 4.3, 0.5),
+      new THREE.IcosahedronGeometry(1.2, 1).scale(1.1, 0.6, 1.2).translate(-0.8, 4.2, -0.6),
+    ]);
+    canopyG.computeVertexNormals();
+    const n = this.mangroves.length;
+    const trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }), n);
+    const leaves = new THREE.InstancedMesh(canopyG, new THREE.MeshStandardMaterial({ color: 0x2f5a2a, roughness: 0.9, flatShading: true }), n);
+    this.mangroves.forEach((t, i) => {
+      const base = inMarsh(t.x, t.z) ? MARSH.y - 0.3 : SLAB_H;
+      m.compose(p.set(t.x, base, t.z), q.setFromEuler(e.set(0, t.rot, 0)), sc.setScalar(t.s));
+      trunks.setMatrixAt(i, m); leaves.setMatrixAt(i, m);
+    });
+    trunks.castShadow = leaves.castShadow = true;
+    this.root.add(trunks, leaves);
+    const reedG = new THREE.ConeGeometry(0.035, 1, 4).translate(0, 0.5, 0);
+    const reeds = new THREE.InstancedMesh(reedG, new THREE.MeshStandardMaterial({ color: 0x7d8a45, roughness: 0.9 }), this.reeds.length);
+    this.reeds.forEach((r, i) => {
+      const base = inMarsh(r.x, r.z) ? MARSH.y - 0.1 : SLAB_H;
+      m.compose(p.set(r.x, base, r.z), q.setFromEuler(e.set(r.lean, r.rot, r.lean * 0.5)), sc.set(1, r.h, 1));
+      reeds.setMatrixAt(i, m);
+    });
+    this.root.add(reeds);
+  }
+
   buildLamps() {
     for (const r of ROADS) {
       for (let p = -EDGE + 20; p < EDGE - 10; p += 40) {
@@ -1188,7 +1381,7 @@ uniform float uSeaT;`)
     const far = 3000, h = 2.2;
     const add = (x0, x1, z0, z1) => B.push({ x0, x1, z0, z1, h, bound: true });
     add(-far, far, EDGE, far); add(-far, far, -far, -EDGE); add(-far, -EDGE, -EDGE, EDGE);
-    add(SHORE_X, PIER.px0, -EDGE, -PIER.hw); add(SHORE_X, PIER.px0, PIER.hw, EDGE);
+    add(SHORE_X, PIER.px0, -EDGE, -PIER.hw); add(SHORE_X, PIER.px0, PIER.hw, JETTY.z0); add(SHORE_X, PIER.px0, JETTY.z1, EDGE); add(JETTY.x1, PIER.px0, JETTY.z0, JETTY.z1);
     add(PIER.px0, far, -EDGE, -PIER.phw); add(PIER.px0, far, PIER.phw, EDGE); add(PIER.px1, far, -PIER.phw, PIER.phw);
   }
 
@@ -1218,6 +1411,7 @@ uniform float uSeaT;`)
     // sea and surf
     this.seaNormal.offset.set(t * 0.004, t * 0.0027);
     this.uSeaT.value = t;
+    if (this.marshNormal) this.marshNormal.offset.set(t * 0.002, -t * 0.0013);
     this.shallow.material.opacity = 0.22 * (1 - 0.85 * night);
     this.foam.position.x = SHORE_X - 3 + Math.sin(t * 0.5) * 1.6;
     this.foam.material.opacity = 0.45 + Math.sin(t * 0.5 + 1) * 0.3;

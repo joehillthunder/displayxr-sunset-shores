@@ -5,6 +5,7 @@ import { clamp, rng } from './util.js';
 import { City, ROADS, N, LANE, neighbours, nodePos, nearestNode, SEA_Y, EDGE } from './city.js';
 import { Daylight } from './sky.js';
 import { Car, Heli, TRAFFIC_TYPES } from './vehicles.js';
+import { Boat, BOATS } from './boats.js';
 import { Person, Pedestrians, randomLook } from './people.js';
 import { Gadgets } from './gadgets.js';
 import { Parkour, ParkourDemo } from './parkour.js';
@@ -42,7 +43,7 @@ class Player {
     const o = this._t || (this._t = {});
     if (v) {
       o.x = v.x; o.y = v.y; o.z = v.z; o.vx = v.vx; o.vz = v.vz; o.speed = v.speed;
-      o.onFoot = false; o.inAir = v.kind === 'heli' && !v.grounded;
+      o.onFoot = false; o.inAir = (v.kind === 'heli' || v.kind === 'boat') && !v.grounded;
     } else {
       const p = this.person;
       o.x = p.x; o.y = p.y; o.z = p.z; o.vx = p.vx; o.vz = p.vz; o.speed = Math.hypot(p.vx, p.vz);
@@ -70,9 +71,16 @@ class Player {
     v.parked = false;
     this.vehicle = v;
     this.mode = v.kind;
-    this.person.group.visible = false;
+    const per = this.person;
+    if (v.kind === 'boat') {
+      // the hero rides in the open: parented to the seat, posed sitting or standing
+      v.model.seat.add(per.group);
+      per.x = per.y = per.z = 0; per.yaw = 0; per.vx = per.vz = per.vy = 0;
+      per.riding = v.spec.pose; per.swimming = false;
+    } else per.group.visible = false;
     g.audio?.blip(660, 0.08);
     if (g.auto) { /* quiet in demo mode */ } else if (v.kind === 'car') g.hud.toast(`${v.spec.name} · R: radio (${STATIONS[g.audio?.station ?? 0].name})`);
+    else if (v.kind === 'boat') g.hud.toast(`${v.spec.name} · W/S throttle, A/D steer, Space power-slide · hit the orange ramps!`);
     else g.hud.toast('Helicopter · Space up, Shift down, W/S fly, A/D turn, Q/E strafe');
   }
 
@@ -81,12 +89,19 @@ class Player {
     if (!v) return;
     if (v.kind === 'heli' && !v.grounded) { this.game.hud.toast('Land first', 'warn'); return; }
     const p = this.person;
-    const lx = v.fwdZ, lz = -v.fwdX;
+    let lx = v.fwdZ, lz = -v.fwdX;
     const off = v.kind === 'heli' ? 2.6 : v.spec.W / 2 + 0.7;
+    if (v.kind === 'boat') {
+      // step off onto a dock if one side has one, else drop into the water
+      this.game.scene.add(p.group);
+      p.riding = null;
+      const city = this.game.city;
+      if (city.waterAt(v.x + lx * off, v.z + lz * off, 0.25) !== null && city.waterAt(v.x - lx * off, v.z - lz * off, 0.25) === null) { lx = -lx; lz = -lz; }
+    }
     p.x = v.x + lx * off; p.z = v.z + lz * off;
-    const res = this.game.city.collideCircle(p.x, p.z, 0.4, v.y);
+    const res = this.game.city.collideCircle(p.x, p.z, 0.4, v.y, true);
     if (res) { p.x = res.x; p.z = res.z; }
-    p.y = v.y;
+    p.y = v.kind === 'boat' ? Math.max(v.y + 0.3, this.game.city.groundAt(p.x, p.z)) : v.y;
     p.yaw = v.yaw;
     p.vx = v.vx * 0.5; p.vz = v.vz * 0.5;
     if (v.speed > 9 && v.kind === 'car') { p.down = 1.4; p.vy = 2; } // bailed out at speed
@@ -118,7 +133,7 @@ class Player {
       g.hud.toast('📻 ' + name);
     }
     if (input.hit('KeyH') && v?.kind === 'car') g.audio?.horn();
-    if (this.vehicle?.kind === 'car') Object.assign(this.vehicle.ctl, input.car());
+    if (this.vehicle?.kind === 'car' || this.vehicle?.kind === 'boat') Object.assign(this.vehicle.ctl, input.car());
     else if (this.vehicle?.kind === 'heli') Object.assign(this.vehicle.ctl, input.heli());
     else this.walk(dt, input.foot());
   }
@@ -186,6 +201,7 @@ export class Game {
     for (const p of S.parked) { const c = new Car(this, this.r.pick(TRAFFIC_TYPES), p); c.parked = true; this.addVehicle(c); }
     for (const p of S.policeCars) { const c = new Car(this, 'patrol', p); c.parked = true; this.addVehicle(c); }
     for (const h of S.helis) this.addVehicle(new Heli(this, h));
+    for (const b of S.boats) this.addVehicle(new Boat(this, b.type, b));
 
     // start: on Shoreline Boulevard at golden hour, in a Vela GT
     const start = new Car(this, 'vela', { x: ROADS[7] - LANE, z: -110, yaw: 0, color: 0xff3e7a });
@@ -240,6 +256,19 @@ export class Game {
       if (o.kind === 'car' && o.spec.police && imp > 4 && this.police.cooldown <= 0) { this.police.crime('Rammed a police car', 1); this.police.cooldown = 4; }
       else if (o.kind === 'car' && imp > 12 && this.copNear(45) && this.police.cooldown <= 0) { this.police.crime('Reckless driving', 1); this.police.cooldown = 4; }
     }
+  }
+
+  /** Stunts (big air off a ramp, a dive into the sea): a cash bonus, a toast, and the feed. */
+  onStunt(kind, info = {}) {
+    let text, cash = 0;
+    if (kind === 'air') { text = `Big air! ${info.air.toFixed(1)} s`; cash = Math.round(info.air * 120); }
+    else if (kind === 'dive') { text = `${info.flip ? 'Flip dive' : 'Dive'}! ${Math.round(info.h)} m`; cash = Math.round(info.h * 15) * (info.flip ? 2 : 1); }
+    else text = info.text || kind;
+    if (!this.auto && cash) this.money += cash;
+    this.hud.toast(`🌊 ${text}${cash && !this.auto ? `  +$${cash}` : ''}`, 'good');
+    this.audio?.sweep(500, 1200, 0.3, 'triangle', 0.05);
+    this.missions.active?.onStunt?.(kind, info);
+    this.onEvent?.(kind, info);
   }
 
   onPedHit(p, v) {
@@ -378,10 +407,10 @@ export class Game {
     const a = [0, 0, 0, 0], b = [0, 0, 0, 0];
     for (let i = 0; i < V.length; i++) {
       const A = V[i];
-      if (A.kind !== 'car' || A.held) continue;
+      if ((A.kind !== 'car' && A.kind !== 'boat') || A.held) continue;
       for (let j = i + 1; j < V.length; j++) {
         const B = V[j];
-        if (B.kind !== 'car' || B.held) continue;
+        if (B.kind !== A.kind || B.held) continue;
         if (Math.abs(A.x - B.x) > 7 || Math.abs(A.z - B.z) > 7) continue;
         A.circles(a); B.circles(b);
         for (let p = 0; p < 2; p++) for (let q = 0; q < 2; q++) {
@@ -437,6 +466,7 @@ export class Game {
       if (v.driverAI && v.driver !== 'cop' && v.driver !== 'racer' && !v.dead && !(v === this.player.vehicle && this.parkourDemo.braking)) v.driverAI.update(dt, this);
       if (!v.dead || v.kind === 'heli') v.update(dt, this.city);
       else if (v.kind === 'car') { v.vy = (v.vy || 0) - 18 * dt; v.y = Math.max(this.city.groundAt(v.x, v.z), v.y + v.vy * dt); }
+      else if (v.kind === 'boat') { v.y = Math.max(v.water - 3, v.y - dt * 0.35); v.pitch += dt * 0.05; }
     }
     this.collideCars();
     this.manageTraffic(dt);
@@ -444,7 +474,7 @@ export class Game {
     this.police.update(dt);
     this.missions.update(dt);
     this.gadgets.update(dt, this.busy ? null : input);
-    if (!this.player.vehicle) this.player.person.animate(dt);
+    if (!this.player.vehicle || this.player.vehicle.kind === 'boat') this.player.person.animate(dt);
     this.player.person.sync();
     this.vehicleFX(dt);
     this.fx.update(dt);
@@ -461,8 +491,8 @@ export class Game {
     for (const c of this.police.cars) { const d = Math.hypot(c.x - t.x, c.z - t.z); sirenDist = Math.min(sirenDist ?? 1e9, d); }
     if (this.police.heli) copHeliDist = Math.hypot(this.police.heli.x - t.x, this.police.heli.y - (t.y || 0), this.police.heli.z - t.z);
     this.audio?.update(dt, {
-      car: pv?.kind === 'car' ? pv : null, heli: pv?.kind === 'heli' ? pv : null,
-      sirenDist, copHeliDist, inVehicle: !!pv, beach: clamp(1 - Math.abs(t.x - 325) / 70, 0, 1),
+      car: pv?.kind === 'car' || pv?.kind === 'boat' ? pv : null, heli: pv?.kind === 'heli' ? pv : null,
+      sirenDist, copHeliDist, inVehicle: !!pv, beach: Math.max(clamp(1 - Math.abs(t.x - 325) / 70, 0, 1), pv?.kind === 'boat' ? clamp(pv.speed / 20, 0.3, 1) : 0, this.player.person.swimming ? 0.8 : 0),
     });
     input.endFrame();
   }
@@ -521,6 +551,21 @@ export class Game {
         if (v.health < 45 && Math.random() < (v.dead ? 0.5 : 0.3)) this.fx.damageSmoke(hx, v.y + 1.1, hz, v.health < 20 || v.dead);
         if ((v.health <= 0 && !v.dead) || (v.dead && this.time % 1 < 0.6)) for (let k = 0; k < 2; k++) this.fx.fire(hx, v.y + 1, hz);
         if (v.y < SEA_Y + 0.2 && v.speed > 3 && Math.random() < 0.3) this.fx.splash(v.x, SEA_Y, v.z);
+      } else if (v.kind === 'boat') {
+        if (v.dead) continue;
+        const sp = v.speed;
+        if (v.air <= 0 && sp > 2.5 && !v.onRamp) {
+          // a V of foam peeling off the stern, spray off the bow at speed
+          const rx = -v.fwdZ, rz = v.fwdX, back = v.spec.L * 0.48;
+          const k = Math.min(1, sp / 25);
+          for (const s of [-1, 1]) {
+            if (Math.random() < 0.55 + k * 0.4) this.fx.wake(v.x - v.fwdX * back + rx * s * v.spec.W * 0.45, v.y + 0.05, v.z - v.fwdZ * back + rz * s * v.spec.W * 0.45, rx * s * 1.2, rz * s * 1.2, k);
+          }
+          if (sp > 9 && Math.random() < k) this.fx.spray(v.x + v.fwdX * v.spec.L * 0.35, v.y + 0.3, v.z + v.fwdZ * v.spec.L * 0.35, v.vx, v.vz, k);
+          if (v.type !== 'fanboat' && v.driver && Math.random() < 0.5) this.fx.wake(v.x - v.fwdX * back, v.y + 0.1, v.z - v.fwdZ * back, -v.fwdX * 2, -v.fwdZ * 2, k * 1.4);
+        }
+        if (v.health < 40 && Math.random() < 0.4) this.fx.damageSmoke(v.x, v.y + 1, v.z, v.health < 20);
+        if (v.health <= 0) this.fx.fire(v.x, v.y + 0.8, v.z);
       } else if (v.kind === 'heli') {
         const h = v.y - this.city.surfaceAt(v.x, v.z, 1);
         if (v.spool > 0.5 && h < 14 && Math.random() < 0.5) this.fx.dust(v.x, v.y - h, v.z, clamp(1 - h / 14, 0, 1) * v.spool);
@@ -539,7 +584,7 @@ export class Game {
     }
     const v = this.player.vehicle;
     const L = this.headlight;
-    if (v && v.kind === 'car' && !v.dead && this.night > 0.1) {
+    if (v && (v.kind === 'car' || v.kind === 'boat') && !v.dead && this.night > 0.1) {
       L.intensity = 260 * this.night;
       L.position.set(v.x + v.fwdX * 2.2, v.y + 0.8, v.z + v.fwdZ * 2.2);
       L.target.position.set(v.x + v.fwdX * 22, v.y - 1.5, v.z + v.fwdZ * 22);

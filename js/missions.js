@@ -4,11 +4,12 @@
 //  Hot Parcel       – grab a package and deliver it with the police on your tail
 //  Sky Tour         – fly a helicopter through rings over downtown and the pier
 //  Clean Getaway    – start with heat 3 and lose the police before time runs out
+//  Wave Runner      – a boat or jet ski through rings off the beach; ramp jumps add time
 
 import * as THREE from 'three';
 import { Car } from './vehicles.js';
 import { RacerDriver } from './ai.js';
-import { nodePos, PIER } from './city.js';
+import { nodePos, PIER, SEA_Y } from './city.js';
 
 const BEAM_H = 60;
 
@@ -34,6 +35,7 @@ export const MISSIONS = [
   { id: 'race', name: 'Boardwalk Sprint', blurb: 'Race three rivals through 8 checkpoints. Needs a car.', color: 0xff3ea5, at: { x: 280 - 3.5, z: -150 }, needs: 'car', reward: 2500 },
   { id: 'parcel', name: 'Hot Parcel', blurb: 'Deliver a hot package across town in 90 s. The police will be on you.', color: 0xffb000, at: { x: -40 + 3.5, z: 160 }, needs: 'car', reward: 1800 },
   { id: 'sky', name: 'Sky Tour', blurb: 'Fly a helicopter through 10 rings in 120 s.', color: 0x36f1ff, at: { x: 160, z: 228 }, needs: 'heli', reward: 2000 },
+  { id: 'wave', name: 'Wave Runner', blurb: 'Boat or jet ski through 8 rings off the beach in 100 s. Ramp jumps add 5 s.', color: 0x00e5a0, at: { x: 380, z: 38 }, needs: 'boat', reward: 2200 },
   { id: 'getaway', name: 'Clean Getaway', blurb: 'You start with 3 heat. Lose the police within 120 s.', color: 0x7cff6b, at: { x: -120 - 3.5, z: -160 }, needs: 'car', reward: 2200 },
 ];
 
@@ -89,6 +91,7 @@ export class Missions {
     const g = this.game;
     if (m.needs === 'car' && g.player.mode !== 'car') { g.hud.toast('You need a car for this one', 'warn'); return true; }
     if (m.needs === 'heli' && g.player.mode !== 'heli') { g.hud.toast('Grab a helicopter at the heliport first', 'warn'); return true; }
+    if (m.needs === 'boat' && g.player.mode !== 'boat') { g.hud.toast('Grab a jet ski or a boat at the marina first', 'warn'); return true; }
     this[m.id](m);
     g.hud.banner(m.name, m.blurb);
     g.audio?.checkpoint();
@@ -240,6 +243,32 @@ export class Missions {
       this.gate.rotation.z = g.time * 0.5;
     };
     A.cleanup = () => g.hud.objective('');
+  }
+
+  wave(def) {
+    const g = this.game;
+    const rings = [[410, 70], [470, 118], [540, 60], [548, -40], [482, -92], [400, -158], [368, -70], [372, -25]].map(([x, z]) => ({ x, y: SEA_Y + 3.2, z }));
+    for (let k = 0; k < rings.length; k++) {
+      const a = rings[k], b = rings[k + 1] || rings[k - 1];
+      rings[k].yaw = Math.atan2(b.x - a.x, b.z - a.z) + (k + 1 < rings.length ? 0 : Math.PI);
+    }
+    const A = (this.active = { def, time: 100, k: 0 });
+    this.gate.scale.setScalar(0.72);
+    this.showCP(rings[0], true);
+    A.onStunt = (kind) => { if (kind === 'air') { A.time += 5; g.hud.center('+5 s'); } };
+    A.update = () => {
+      const t = g.player.target();
+      const r = rings[A.k];
+      g.hud.objective(`Wave Runner: ring ${A.k + 1}/${rings.length} · ${Math.ceil(A.time)} s`);
+      if (g.player.mode !== 'boat') { this.fail('You left the water'); return; }
+      if (Math.hypot(t.x - r.x, t.z - r.z) < 7 && Math.abs(t.y - r.y) < 7) {
+        A.k++;
+        g.audio?.checkpoint();
+        if (A.k >= rings.length) { this.finish('Wave Runner complete', def.reward + Math.round(A.time) * 15); return; }
+        this.showCP(rings[A.k], true);
+      }
+    };
+    A.cleanup = () => { g.hud.objective(''); this.gate.scale.setScalar(1); };
   }
 
   getaway(def) {

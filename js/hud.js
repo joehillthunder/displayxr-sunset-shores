@@ -2,7 +2,7 @@
 // rotating minimap. The minimap's city layer is painted once (1 px per metre) and drawn rotated
 // under the blips each frame.
 
-import { ROADS, HALF_ROAD, EDGE, SHORE_X, PIER, N, blockKind } from './city.js';
+import { ROADS, HALF_ROAD, EDGE, SHORE_X, PIER, N, blockKind, JETTY, MARSH, marshR, RAMPS } from './city.js';
 import { fmt, clamp } from './util.js';
 
 const X0 = -330, Z0 = -330, MW = 840, MH = 660;
@@ -39,6 +39,17 @@ export class HUD {
       g.fillStyle = k === 'park' ? '#3f6b35' : k === 'docks' ? '#4a4038' : '#575b63';
       g.fillRect(X(ROADS[i] + HALF_ROAD), Z(ROADS[j] + HALF_ROAD), ROADS[i + 1] - ROADS[i] - 2 * HALF_ROAD, ROADS[j + 1] - ROADS[j] - 2 * HALF_ROAD);
     }
+    // the marsh lagoon, the marina jetty and the jump ramps
+    g.fillStyle = '#3e5a37';
+    g.fillRect(X(ROADS[0] + HALF_ROAD), Z(ROADS[4] + HALF_ROAD), ROADS[1] - ROADS[0] - 2 * HALF_ROAD, ROADS[5] - ROADS[4] - 2 * HALF_ROAD);
+    g.fillStyle = '#245a5a';
+    g.beginPath();
+    for (let k = 0; k <= 48; k++) { const a = (k / 48) * Math.PI * 2, R = marshR(a); g.lineTo(X(MARSH.x + Math.cos(a) * R), Z(MARSH.z + Math.sin(a) * R)); }
+    g.fill();
+    g.fillStyle = '#8b6b48';
+    g.fillRect(X(JETTY.x0), Z(JETTY.z0), JETTY.x1 - JETTY.x0, JETTY.z1 - JETTY.z0);
+    g.fillStyle = '#ff7a1a';
+    for (const R of RAMPS) { g.beginPath(); g.arc(X(R.x), Z(R.z), 4, 0, Math.PI * 2); g.fill(); }
     g.fillStyle = '#8a8f99';
     for (const l of this.game.city.lots) g.fillRect(X(l.x - l.w / 2), Z(l.z - l.d / 2), l.w, l.d);
     g.fillStyle = '#c9ccd2';
@@ -122,7 +133,7 @@ export class HUD {
     // prompt
     const m = g.missions.prompt;
     const near = g.player.mode === 'foot' ? g.nearestVehicle() : null;
-    E.prompt.textContent = m ? `E · ${m.name}` : near ? `F · ${near.kind === 'heli' ? 'Fly' : near.driver ? 'Take' : 'Drive'} ${near.kind === 'heli' ? 'helicopter' : near.spec.name}` : (g.player.mode === 'heli' && g.player.vehicle.grounded ? 'F · Get out' : '');
+    E.prompt.textContent = m ? `E · ${m.name}` : near ? `F · ${near.kind === 'heli' ? 'Fly' : near.driver ? 'Take' : near.kind === 'boat' ? 'Board' : 'Drive'} ${near.kind === 'heli' ? 'helicopter' : near.spec.name}` : (g.player.mode === 'heli' && g.player.vehicle.grounded ? 'F · Get out' : g.player.person.swimming ? 'Swimming · Shift faster · swim into a dock or wall to climb out' : '');
     E.prompt.style.display = E.prompt.textContent ? '' : 'none';
     // clock
     const h = g.sky.hour;
@@ -162,7 +173,7 @@ export class HUD {
       ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
     };
     if (!g.missions.active) for (const m of g.missions.list) dot(m.at.x, m.at.z, '#' + m.color.toString(16).padStart(6, '0'), 5);
-    for (const l of g.city.landmarks) if (l.icon === 'heli') dot(l.x, l.z, '#9ad9ea', 4);
+    for (const l of g.city.landmarks) if (l.icon === 'heli' || l.icon === 'boat' || l.icon === 'marsh') dot(l.x, l.z, l.icon === 'heli' ? '#9ad9ea' : l.icon === 'boat' ? '#4dd8ff' : '#9be36b', 4);
     if (this.waypoint) dot(this.waypoint.x, this.waypoint.z, '#ffe14d', 6);
     for (const c of g.police.cars) dot(c.x, c.z, blink ? '#ff3b3b' : '#3b7bff', 3.5, false);
     if (g.police.heli) dot(g.police.heli.x, g.police.heli.z, blink ? '#3b7bff' : '#ff3b3b', 4.5, false);

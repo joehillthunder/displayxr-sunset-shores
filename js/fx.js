@@ -177,6 +177,28 @@ export class FX {
     }
   }
 
+  /** Boat wake: foam puffs that spread out on the water and fade. */
+  wake(x, y, z, vx, vz, k = 1) {
+    this.smoke.emit(x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4, vx + (Math.random() - 0.5) * 0.5, 0, vz + (Math.random() - 0.5) * 0.5,
+      { life: 2.2 + Math.random(), size: 0.35, size1: 1.5 + k * 1.3, color: [0.94, 0.98, 1], alpha: 0.2 + k * 0.22, drag: 1.4 });
+  }
+
+  /** Bow spray: droplets thrown up and sideways, falling back. */
+  spray(x, y, z, vx, vz, k = 1) {
+    for (let i = 0; i < 3; i++) {
+      const s = Math.random() < 0.5 ? -1 : 1;
+      const sp = Math.hypot(vx, vz) || 1, rx = -vz / sp * s, rz = vx / sp * s;
+      this.smoke.emit(x, y, z, vx * 0.4 + rx * (2 + Math.random() * 3), 2 + Math.random() * 3 * k, vz * 0.4 + rz * (2 + Math.random() * 3),
+        { life: 0.8, size: 0.25, size1: 0.9, color: [0.92, 0.97, 1], alpha: 0.55, grav: 10, drag: 0.6 });
+    }
+  }
+
+  /** Swimmer: a few small ripples and splashes. */
+  paddle(x, y, z) {
+    this.smoke.emit(x + (Math.random() - 0.5) * 0.6, y, z + (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, 1 + Math.random(), (Math.random() - 0.5) * 0.6,
+      { life: 0.6, size: 0.15, size1: 0.5, color: [0.92, 0.97, 1], alpha: 0.5, grav: 9, drag: 0.5 });
+  }
+
   explosion(x, y, z) {
     for (let i = 0; i < 90; i++) {
       const v = new THREE.Vector3().randomDirection().multiplyScalar(4 + Math.random() * 10);

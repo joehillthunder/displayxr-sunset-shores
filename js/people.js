@@ -306,6 +306,8 @@ export class Person {
     const sp = Math.hypot(this.vx, this.vz);
     const M = this.model, L = M.limbs, P = M.pose;
     this.breath += dt;
+    if (this.riding) { this.ridePose(); return; }
+    if (this.swimming) { this.swimPose(dt, sp); return; }
     if (this.down > 0) {
       P.rotation.x += (-Math.PI / 2 - P.rotation.x) * Math.min(1, dt * 6);
       P.position.set(0, 0.15, 0); P.rotation.z = 0;
@@ -345,6 +347,46 @@ export class Person {
     if (!this.grounded && !this.climbing) { L.hipL.rotation.x = -0.6; L.kneeL.rotation.x = 1.1; L.armL.rotation.x = L.armR.rotation.x = -2.4; }
     M.hips.position.y = 0.93 - (1 - Math.abs(c)) * 0.025 * a + Math.abs(c) * 0.02 * a * run;
     this.parkourPose();
+  }
+
+  /** Aboard a boat: seated at the wheel, or standing on a jet ski gripping the bars. */
+  ridePose() {
+    const M = this.model, L = M.limbs, P = M.pose;
+    P.rotation.set(0, 0, 0); P.position.set(0, 0, 0);
+    M.hips.rotation.set(0, 0, 0); M.chest.rotation.set(0.12, 0, 0); M.neck.rotation.x = -0.1; M.head.rotation.y = 0;
+    if (this.riding === 'stand') {
+      M.hips.position.y = 0.82;
+      L.hipL.rotation.x = L.hipR.rotation.x = -0.55; L.kneeL.rotation.x = L.kneeR.rotation.x = 0.95;
+      L.footL.rotation.x = L.footR.rotation.x = -0.35;
+      M.chest.rotation.x = 0.4;
+    } else {
+      M.hips.position.y = 0.45;
+      L.hipL.rotation.x = L.hipR.rotation.x = -1.45; L.kneeL.rotation.x = L.kneeR.rotation.x = 1.4;
+      L.footL.rotation.x = L.footR.rotation.x = 0;
+    }
+    L.armL.rotation.set(-1.1, 0, 0.12); L.armR.rotation.set(-1.1, 0, -0.12);
+    L.elbowL.rotation.x = L.elbowR.rotation.x = -0.5;
+  }
+
+  /** Swimming: front crawl, body flat in the water, rolling with each stroke. */
+  swimPose(dt, sp) {
+    const M = this.model, L = M.limbs, P = M.pose;
+    this.phase += dt * (1.6 + sp * 1.1);
+    const s = Math.sin(this.phase), c = Math.cos(this.phase);
+    const flat = clamp(sp / 1.2, 0.35, 1) * 1.35; // treading water is more upright
+    const hc = 0.85 * P.scale.y;
+    P.rotation.set(flat, 0, s * 0.18);
+    P.position.set(0, hc - hc * Math.cos(flat), -hc * Math.sin(flat));
+    M.hips.position.y = 0.93; M.hips.rotation.set(0, 0, 0);
+    M.chest.rotation.set(0, s * 0.25, 0);
+    M.neck.rotation.x = -flat * 0.55; M.head.rotation.y = c * 0.3;
+    // arms windmill (the crawl), legs flutter
+    L.armL.rotation.set(-this.phase % (Math.PI * 2), 0, 0.15); L.armR.rotation.set(-(this.phase + Math.PI) % (Math.PI * 2), 0, -0.15);
+    L.elbowL.rotation.x = -0.3 - Math.max(0, s) * 0.6; L.elbowR.rotation.x = -0.3 - Math.max(0, -s) * 0.6;
+    const k = Math.sin(this.phase * 2.5);
+    L.hipL.rotation.x = k * 0.3; L.hipR.rotation.x = -k * 0.3;
+    L.kneeL.rotation.x = 0.15 + Math.max(0, k) * 0.3; L.kneeR.rotation.x = 0.15 + Math.max(0, -k) * 0.3;
+    L.footL.rotation.x = L.footR.rotation.x = 0.6;
   }
 
   /**

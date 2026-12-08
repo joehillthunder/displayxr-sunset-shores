@@ -113,7 +113,15 @@ export class Audio {
       set(this.eo1.frequency, f); set(this.eo2.frequency, f * 1.503);
       set(this.engLP.frequency, 500 + rpm * 1500 + Math.abs(s.car.ctl.throttle) * 600);
       set(this.eng.gain, s.car.health > 0 ? 0.08 + Math.abs(s.car.ctl.throttle) * 0.07 : 0);
-      set(this.skidG.gain, clamp((s.car.slip - 3) / 10, 0, 0.11) * (s.car.y < 0.5 ? 1 : 0.3));
+      set(this.skidG.gain, s.car.kind === 'boat' ? 0 : clamp((s.car.slip - 3) / 10, 0, 0.11) * (s.car.y < 0.5 ? 1 : 0.3));
+      // an outboard is a higher, buzzier single gear; a fan-boat is a deep airplane drone
+      if (s.car.kind === 'boat') {
+        const k = clamp(sp / s.car.spec.max, 0, 1);
+        const fb = s.car.type === 'fanboat';
+        const f2 = (fb ? 30 : 55) + k * (fb ? 45 : 95) + Math.abs(s.car.ctl.throttle) * 12;
+        set(this.eo1.frequency, f2); set(this.eo2.frequency, f2 * (fb ? 2.01 : 1.498));
+        set(this.engLP.frequency, (fb ? 380 : 700) + k * 1400 + (s.car.air > 0 ? 900 : 0));
+      }
     } else { set(this.eng.gain, 0, 0.2); set(this.skidG.gain, 0); }
     // rotor: loudest when you fly, quieter for a police heli nearby
     const rot = s.heli ? s.heli.spool * 0.5 : 0;

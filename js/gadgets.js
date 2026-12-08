@@ -97,7 +97,7 @@ export class Gadgets {
     const t = p.target();
     const dir = new THREE.Vector3();
     g.stage.cam.getWorldDirection(dir);
-    const y = v ? (v.kind === 'heli' ? v.y - 0.4 : v.y + v.spec.roof + 0.3) : t.y + 1.45;
+    const y = v ? (v.kind === 'heli' ? v.y - 0.4 : v.kind === 'boat' ? v.y + 1.7 : v.y + v.spec.roof + 0.3) : t.y + 1.45;
     const o = new THREE.Vector3(t.x, y, t.z).addScaledVector(dir, v ? 1.5 : 0.6);
     if (!v) { const pp = p.person; pp.yaw = Math.atan2(dir.x, dir.z); }
     return { o, dir };
@@ -315,7 +315,7 @@ export class Gadgets {
           v.bounce = 0.3;
           g.fx.sparks(v.x, v.y + 1, v.z, 20, 1);
           if (v.driver === 'cop' && !g.auto) g.police.crime('Zapped a police car', 1);
-        } else if (v.kind === 'heli') { v.vy -= 3; v.damage(10); }
+        } else if (v.kind === 'heli') { v.vy -= 3; v.damage(10); } else if (v.kind === 'boat') { v.stall = 4; v.yaw += (Math.random() - 0.5) * 1.2; g.fx.sparks(v.x, v.y + 1, v.z, 20, 1); }
       }
       for (const p of g.peds.list) {
         if (P.hit.has(p) || p.down > 0) continue;

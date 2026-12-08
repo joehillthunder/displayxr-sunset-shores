@@ -18,6 +18,9 @@ const GRAV = 16;
 const CLIMB = 2.8, CLIMB_FAST = 4.8; // m/s up a wall
 const REACH = 1.4; // ledges this low are mantled straight away, no climb needed
 const ROLL_FALL = -11; // landing faster than this rolls
+const SWIM_D = 1.1; // water deeper than this is swum; a swimmer's feet sit this far under the surface
+const SWIM = 2.4, SWIM_FAST = 3.6; // m/s
+const CLIMB_OUT = 2.9; // a swimmer pulls out onto anything up to this far above their feet
 
 export class Parkour {
   constructor(game, person) {
@@ -49,10 +52,12 @@ export class Parkour {
   /** Highest floor under (x, z) that is no more than a step above y: street, slab or roof. */
   floorAt(x, z, y) {
     let f = this.game.city.groundAt(x, z);
+    const wl = this.game.city.waterAt(x, z, 0.3);
+    if (wl !== null && f < wl - SWIM_D) f = wl - SWIM_D; // deep water: you float
     for (const b of this.solids(x, z, 0.3)) {
       if (x > b.x0 - 0.2 && x < b.x1 + 0.2 && z > b.z0 - 0.2 && z < b.z1 + 0.2 && b.h <= y + 0.45 && b.h > f) f = b.h;
     }
-    return Math.max(f, SEA_Y - 0.3);
+    return f;
   }
 
   /** The nearest wall face within r of (x, z) that rises above y: { b, nx, nz, d }. */
@@ -76,7 +81,10 @@ export class Parkour {
    */
   step(dt, c, camYaw) {
     const p = this.p;
-    if (this.act) { this[this.act.kind](dt, c); this.pose(dt); return; }
+    if (this.act) { p.swimming = false; this[this.act.kind](dt, c); this.pose(dt); return; }
+    const wl = this.game.city.waterAt(p.x, p.z, SWIM_D);
+    if (wl !== null && p.y < wl - SWIM_D + 0.35) { this.swim(dt, c, camYaw, wl); return; }
+    if (p.swimming) { p.swimming = false; this.game.fx?.paddle(p.x, p.y + 0.5, p.z); }
 
     let mx, mz;
     if (c.wx !== undefined) { mx = c.wx; mz = c.wz; } else {
@@ -106,10 +114,20 @@ export class Parkour {
       }
     }
     const wasGrounded = p.grounded, fallV = p.vy;
+    const ox = p.x, oz = p.z;
     p.vy -= GRAV * dt;
     p.y += p.vy * dt;
     p.x += p.vx * dt; p.z += p.vz * dt;
-    const res = this.game.city.collideCircle(p.x, p.z, 0.38, p.y + 0.1);
+    // the edge of a dock, pier or sea wall seen from the beach or the shallows is a wall, not a
+    // step: pull up onto it (if it's low enough and you push into it) or stop
+    const ledge = this.game.city.groundAt(p.x, p.z);
+    if (ledge > p.y + 0.6 && ledge > this.game.city.groundAt(ox, oz) + 0.6) {
+      const into = l > 0.3 ? Math.hypot(mx, mz) : 0;
+      p.x = ox; p.z = oz;
+      if (into && ledge - p.y <= CLIMB_OUT) { this.startMantle({ b: { h: ledge }, nx: -mx / l, nz: -mz / l }); this.act.x1 = ox + (mx / l) * 1.2; this.act.z1 = oz + (mz / l) * 1.2; this.pose(dt); return; }
+      p.vx = p.vz = 0;
+    }
+    const res = this.game.city.collideCircle(p.x, p.z, 0.38, p.y + 0.1, true);
     if (res) { p.x = res.x; p.z = res.z; }
 
     const floor = this.floorAt(p.x, p.z, p.y);
@@ -118,7 +136,14 @@ export class Parkour {
       if (!wasGrounded) {
         this.jumps = 0; this.flipT = -1;
         const hs = Math.hypot(p.vx, p.vz);
-        if (fallV < ROLL_FALL) { this.startRoll(Math.max(hs, 3.5)); this.pose(dt); return; }
+        const splash = this.game.city.waterAt(p.x, p.z, SWIM_D);
+        if (splash !== null) {
+          // dropped into the water: a splash, and a dive score for the big ones
+          this.game.fx?.splash(p.x, splash, p.z);
+          this.game.audio?.splat?.();
+          if (fallV < -9) this.game.onStunt?.('dive', { h: (fallV * fallV) / (2 * GRAV), flip: this.flipT >= 0 || this.jumps === 2 });
+          p.vx *= 0.3; p.vz *= 0.3;
+        } else if (fallV < ROLL_FALL) { this.startRoll(Math.max(hs, 3.5)); this.pose(dt); return; }
       }
       p.vy = 0; p.grounded = true;
     } else if (p.y > floor + 0.05 && wasGrounded) {
@@ -131,6 +156,51 @@ export class Parkour {
     if (this.cars(dt)) { this.pose(dt); return; }
     this.walls(dt, mx, mz, l);
     this.pose(dt);
+  }
+
+  /**
+   * In deep water: front crawl (Shift swims faster), bobbing at the surface. Swimming into a
+   * beach wades out; into a dock, pier or sea wall up to CLIMB_OUT high pulls you out onto it.
+   */
+  swim(dt, c, camYaw, wl) {
+    const p = this.p, city = this.game.city;
+    if (!p.swimming) { p.swimming = true; this.flipT = -1; p.spinX = p.spinZ = p.tuck = 0; }
+    this.jumps = 0;
+    let mx, mz;
+    if (c.wx !== undefined) { mx = c.wx; mz = c.wz; } else {
+      const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
+      mx = fx * c.y - fz * c.x; mz = fz * c.y + fx * c.x;
+    }
+    const l = Math.hypot(mx, mz);
+    if (l > 1) { mx /= l; mz /= l; }
+    const speed = c.sprint ? SWIM_FAST : SWIM;
+    if (l > 0.1) p.yaw += angleDiff(p.yaw, Math.atan2(mx, mz)) * Math.min(1, dt * 4);
+    const acc = Math.min(1, dt * 2.5);
+    p.vx += (mx * speed - p.vx) * acc;
+    p.vz += (mz * speed - p.vz) * acc;
+    // pull out onto whatever is ahead
+    if (l > 0.3) {
+      const ax = p.x + (mx / l) * 0.7, az = p.z + (mz / l) * 0.7;
+      if (city.waterAt(ax, az, SWIM_D) === null) {
+        const f = this.floorAt(ax, az, p.y + CLIMB_OUT + 0.5);
+        if (f <= p.y + 0.9) { p.swimming = false; p.y = f; p.grounded = true; return; }
+        if (f - p.y <= CLIMB_OUT) { p.swimming = false; this.startMantle({ b: { h: f }, nx: -mx / l, nz: -mz / l }); this.act.dur = 0.8; this.act.x1 = p.x + (mx / l) * 1.4; this.act.z1 = p.z + (mz / l) * 1.4; this.pose(dt); return; }
+        // a wall too high: no way through
+        const into = p.vx * mx / l + p.vz * mz / l;
+        if (into > 0) { p.vx -= (mx / l) * into; p.vz -= (mz / l) * into; }
+      }
+    }
+    p.x += p.vx * dt; p.z += p.vz * dt;
+    const res = city.collideCircle(p.x, p.z, 0.38, p.y + 0.1, true);
+    if (res) { p.x = res.x; p.z = res.z; }
+    // surface after a plunge, then bob
+    const target = wl - SWIM_D + Math.sin(this.game.time * 2.2) * 0.05;
+    if (p.vy < 0 && p.y > target - 1.2) { p.vy += 14 * dt; p.y += p.vy * dt; }
+    else { p.vy = 0; p.y += (target - p.y) * Math.min(1, dt * 3); }
+    p.grounded = true;
+    if (Math.hypot(p.vx, p.vz) > 0.8 && Math.random() < 0.3) this.game.fx?.paddle(p.x + Math.sin(p.yaw) * 0.6, wl, p.z + Math.cos(p.yaw) * 0.6);
+    // a jump in the water is a little kick up (lets you grab a low ledge)
+    if (c.jump) { p.vy = 0; p.y += 0.25; }
   }
 
   /** Bump into cars, or roll across one when running at it. */
@@ -276,7 +346,7 @@ export class Parkour {
     const u = clamp(A.t / A.dur, 0, 1);
     const sp = A.sp * (1 - u * 0.4);
     p.x += A.fx * sp * dt; p.z += A.fz * sp * dt;
-    const res = this.game.city.collideCircle(p.x, p.z, 0.38, p.y + 0.1);
+    const res = this.game.city.collideCircle(p.x, p.z, 0.38, p.y + 0.1, true);
     if (res) { p.x = res.x; p.z = res.z; }
     p.y = this.floorAt(p.x, p.z, p.y + 0.3);
     p.vx = A.fx * sp; p.vz = A.fz * sp;
