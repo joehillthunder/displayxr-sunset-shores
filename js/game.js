@@ -6,6 +6,7 @@ import { City, ROADS, N, LANE, neighbours, nodePos, nearestNode, SEA_Y, EDGE } f
 import { Daylight } from './sky.js';
 import { Car, Heli, TRAFFIC_TYPES } from './vehicles.js';
 import { Boat, BOATS } from './boats.js';
+import { PAINTS, paintMaterial } from './vehicles.js';
 import { Person, Pedestrians, randomLook } from './people.js';
 import { Gadgets } from './gadgets.js';
 import { Parkour, ParkourDemo } from './parkour.js';
@@ -15,6 +16,7 @@ import { FX } from './fx.js';
 import { Missions } from './missions.js';
 import { ChaseCam } from './camera.js';
 import { HUD } from './hud.js';
+import { Phone } from './phone.js';
 import { STATIONS } from './audio.js';
 
 // ultra adds ambient occlusion, a wider 4K shadow map and denser streets on top of high's
@@ -82,12 +84,11 @@ class Player {
       // carjack: the driver gets out and runs
       const lx = v.fwdZ, lz = -v.fwdX;
       g.peds.addLoose(v.x + lx * 1.8, v.z + lz * 1.8);
-      if (v.spec.police) g.police.crime('Stole a police car', 2);
-      else if (g.copNear(60)) g.police.crime('Carjacking witnessed', 1);
-      else if (Math.random() < 0.25) g.police.crime('Someone called it in', 1);
+      if (v.spec.police) g.police.report('Stole a police car', 2, v);
+      else g.police.report('Carjacking', 1, v);
       if (v.driver === 'cop') g.police.cars = g.police.cars.filter((c) => c !== v);
-    } else if (v.kind === 'car' && v.spec.police) g.police.crime('Stole a police car', 2);
-    else if (v.kind === 'heli' && v.police) g.police.crime('Stole a police helicopter', 2);
+    } else if (v.kind === 'car' && v.spec.police) g.police.report('Stole a police car', 2, v);
+    else if (v.kind === 'heli' && v.police) g.police.report('Stole a police helicopter', 2, v);
     this.parkour.reset();
     v.driver = this.active ? 'player' : 'idle';
     v.driverAI = null;
@@ -175,6 +176,15 @@ class Player {
       return;
     }
     this.parkour.step(dt, c, g.camera.yaw + g.camera.orbit);
+    // a sprinting shoulder-barge knocks people over (cartoon: they get back up)
+    const sp = Math.hypot(p.vx, p.vz);
+    if (sp > 6 && !p.swimming) {
+      for (const q of g.peds.list) {
+        if (q.down > 0 || Math.abs(q.x - p.x) > 1 || Math.abs(q.z - p.z) > 1 || Math.hypot(q.x - p.x, q.z - p.z) > 0.85 || Math.abs(q.y - p.y) > 1) continue;
+        g.peds.knock(q, { vx: p.vx * 0.7, vz: p.vz * 0.7, speed: 5 });
+        g.audio?.thud();
+      }
+    }
   }
 }
 
@@ -217,6 +227,8 @@ export class Game {
     this.peds = new Pedestrians(this);
     this.police = new Police(this);
     this.hud = new HUD(this);
+    this.phone = new Phone(this);
+    this.onEvent = (kind, info) => this.phone.event(kind, info);
     this.missions = new Missions(this);
     this.gadgets = new Gadgets(this);
     this.parkourDemo = new ParkourDemo(this);
@@ -302,7 +314,7 @@ export class Game {
 
   onPedHit(p, v) {
     this.audio?.thud();
-    if (v === this.player.vehicle) this.police.crime('Hit a pedestrian', 1);
+    if (v === this.player.vehicle) this.police.report('Hit a pedestrian', 1, p);
   }
 
   explode(v) {
@@ -339,7 +351,7 @@ export class Game {
       this.wrecked();
     }
     for (const h of this.players) if (h !== this.player && h.vehicle === v) { h.exit(); h.person.down = 3; }
-    if (v.driver === 'cop') this.police.crime('Destroyed a police vehicle', Math.min(5, this.police.heat + 1));
+    if (v.driver === 'cop') { this.police.crime('Destroyed a police vehicle', Math.min(5, this.police.heat + 1)); this.onEvent?.('copwreck', {}); }
     v.driver = null;
     setTimeout(() => this.removeVehicle(v), 25000);
   }
@@ -385,6 +397,38 @@ export class Game {
     this.camera.snap = true;
     this.police.reset();
     if (this.auto) this.startAuto();
+  }
+
+  /**
+   * The Spray Shack: roll up to its door slowly in a car for a $250 respray. A new colour
+   * scrubs the description; if no cop can see you go in, the heat goes with it.
+   */
+  sprayShack(dt) {
+    const S = this.city.spray, v = this.player.vehicle;
+    this.sprayT = Math.max(0, (this.sprayT || 0) - dt);
+    if (!S || !v || v.kind !== 'car' || v.dead || this.auto) return;
+    const d = Math.hypot(v.x - S.x, v.z - S.z);
+    if (d > S.r) { this.sprayHint = false; return; }
+    if (!this.sprayHint) { this.sprayHint = true; this.hud.toast('Spray Shack · stop here for a $250 respray'); }
+    if (v.speed > 2.5 || this.sprayT > 0) return;
+    this.sprayT = 10;
+    let hex = v.color;
+    while (hex === v.color) hex = PAINTS[Math.floor(Math.random() * PAINTS.length)];
+    v.model.paintMesh.material = paintMaterial(hex);
+    v.color = hex;
+    this.money = Math.max(0, this.money - 250);
+    for (let k = 0; k < 40; k++) {
+      const c = new THREE.Color(hex);
+      this.fx.smoke.emit(v.x + (Math.random() - 0.5) * 4, v.y + Math.random() * 2, v.z + (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3,
+        { life: 1.6, size: 0.6, size1: 3, color: [c.r, c.g, c.b], alpha: 0.5, drag: 1.5 });
+    }
+    this.audio?.splat?.();
+    const P = this.police;
+    P.desc = null;
+    P.cancelCall();
+    if (P.heat > 0 && !P.seen) { P.clear('Fresh paint: the police lost you'); this.onEvent?.('respray', { escaped: true }); }
+    else if (P.heat > 0) { this.hud.toast('Fresh paint, but they saw you go in!', 'heat'); this.onEvent?.('respray', {}); }
+    else { this.hud.toast('Fresh paint  −$250', 'good'); this.onEvent?.('respray', {}); }
   }
 
   // ── hero switch ─────────────────────────────────────────────────────────────────────────
@@ -536,6 +580,7 @@ export class Game {
     }
     this.collideCars();
     this.manageTraffic(dt);
+    this.sprayShack(dt);
     this.peds.update(dt, t0);
     this.police.update(dt);
     this.missions.update(dt);
@@ -551,6 +596,7 @@ export class Game {
     for (const v of this.vehicles) v.sync(this.time);
     this.updateHeadlights();
     this.hud.update(dt);
+    this.phone.update(dt, this.auto ? null : input);
     // audio mix
     const pv = this.player.vehicle;
     let sirenDist, copHeliDist;

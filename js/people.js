@@ -105,6 +105,20 @@ export function portrait(look, size = 96) {
   return c;
 }
 
+let PIP = null;
+/** The witness marker: a bright "!" badge (one shared texture, faded per sprite). */
+function pipMaterial() {
+  if (!PIP) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffb000'; g.beginPath(); g.arc(64, 64, 58, 0, Math.PI * 2); g.fill();
+    g.lineWidth = 8; g.strokeStyle = '#ffffff'; g.stroke();
+    g.fillStyle = '#1a0d00'; g.font = '900 92px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', 64, 70);
+    PIP = new THREE.CanvasTexture(c); PIP.colorSpace = THREE.SRGBColorSpace;
+  }
+  return new THREE.SpriteMaterial({ map: PIP, transparent: true, depthTest: true, toneMapped: false });
+}
+
 // ── geometry ────────────────────────────────────────────────────────────────────────────────
 const G = {};
 /** A tapered limb hanging down from its joint: radius r0 at the top, r1 at the bottom, round ends. */
@@ -323,6 +337,7 @@ export class Person {
     if (this.riding) { this.ridePose(); return; }
     if (this.swimming) { this.swimPose(dt, sp); return; }
     if (this.down > 0) {
+      if (this.phone) { this.phone.visible = false; this.pip.visible = false; }
       P.rotation.x += (-Math.PI / 2 - P.rotation.x) * Math.min(1, dt * 6);
       P.position.set(0, 0.15, 0); P.rotation.z = 0;
       for (const k of ['armL', 'armR']) L[k].rotation.x = -2.6;
@@ -361,6 +376,29 @@ export class Person {
     if (!this.grounded && !this.climbing) { L.hipL.rotation.x = -0.6; L.kneeL.rotation.x = 1.1; L.armL.rotation.x = L.armR.rotation.x = -2.4; }
     M.hips.position.y = 0.93 - (1 - Math.abs(c)) * 0.025 * a + Math.abs(c) * 0.02 * a * run;
     this.parkourPose();
+    this.callPose();
+  }
+
+  /** A witness on the phone: hand to the ear, a glowing handset, a "!" over the head. */
+  callPose() {
+    const on = this.calling > 0;
+    if (on) {
+      const L = this.model.limbs;
+      L.armR.rotation.set(-0.35, 0, -0.42); L.elbowR.rotation.x = -2.55;
+      this.model.head.rotation.y = 0.15;
+      if (!this.phone) {
+        this.phone = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.13, 0.07), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x9fe8ff).multiplyScalar(2.5), toneMapped: false }));
+        this.phone.position.set(0.02, -0.07, 0.03);
+        L.handR.add(this.phone);
+        this.pip = new THREE.Sprite(pipMaterial());
+        this.pip.scale.set(0.55, 0.55, 1);
+        this.pip.position.y = 2.25;
+        this.group.add(this.pip);
+      }
+      this.pip.material.opacity = 0.65 + 0.35 * Math.sin(this.breath * 9);
+      this.pip.position.y = 2.25 + Math.sin(this.breath * 4) * 0.06;
+    }
+    if (this.phone) { this.phone.visible = on; this.pip.visible = on; }
   }
 
   /** Aboard a boat: seated at the wheel, or standing on a jet ski gripping the bars. */
@@ -551,6 +589,13 @@ export class Pedestrians {
       }
     }
     let tx, tz, speed;
+    if (p.calling > 0) {
+      p.calling -= dt;
+      p.vx = p.vz = 0;
+      if (p.callAt) p.yaw += angleDiff(p.yaw, Math.atan2(p.callAt.x - p.x, p.callAt.z - p.z)) * Math.min(1, dt * 6);
+      if (p.calling <= 0) p.flee = 3;
+      return;
+    }
     if (p.flee > 0) {
       p.flee -= dt;
       if (p.fleeX === undefined) { p.fleeX = Math.random() - 0.5; p.fleeZ = Math.random() - 0.5; }
@@ -589,6 +634,7 @@ export class Pedestrians {
 
   knock(p, v) {
     p.down = 4.5;
+    p.calling = 0;
     p.vx = v.vx * 0.7 + (Math.random() - 0.5) * 2;
     p.vz = v.vz * 0.7 + (Math.random() - 0.5) * 2;
     p.vy = 3 + v.speed * 0.18;

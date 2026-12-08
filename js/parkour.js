@@ -296,6 +296,7 @@ export class Parkour {
     p.mantle = u;
     if (u >= 1) {
       this.act = null; p.mantle = 0; p.y = A.y1; p.grounded = true; this.jumps = 0;
+      if (A.y1 > 18 && p === this.game.player.person) this.game.onEvent?.('rooftop', { h: A.y1 });
       p.vx = Math.sin(p.yaw) * 2; p.vz = Math.cos(p.yaw) * 2;
     }
   }

@@ -2,6 +2,13 @@
 // of sight and chase you, and from heat 3 a police helicopter follows overhead with a spotlight.
 // Break line of sight long enough (the search timer, longer at higher heat) and the heat drops
 // to zero. Stop next to a cruiser for a few seconds and you're arrested.
+//
+// Witnesses: most crimes go through report(). A police officer who sees it reports at once;
+// otherwise the bystanders who saw it (in range, line of sight) pull out their phones, and the
+// heat only lands if one of them is still on the call when it connects (CALL_TIME). Knock them
+// over first and the call drops. A report also fills in a description (which hero, what ride,
+// part of the plate); a new ride or a respray at the Spray Shack makes it stale, and a stale
+// description lets the search give up sooner.
 
 import * as THREE from 'three';
 import { clamp, angleDiff } from './util.js';
@@ -11,6 +18,9 @@ import { N, neighbours, nodePos } from './city.js';
 
 const CARS_FOR_HEAT = [0, 2, 3, 4, 6, 8];
 const SEARCH_TIME = (h) => 6 + h * 3;
+const CALL_TIME = 3.2; // seconds a witness needs to get the call through
+const WITNESS_R = 38;
+const PLATE = 'ABCDEFGHJKLMNPRSTUVWXYZ';
 
 export class Police {
   constructor(game) {
@@ -24,6 +34,64 @@ export class Police {
     this.heli = null;
     this.spawnT = 0;
     this.cooldown = 0;
+    this.pending = null; // { reason, level, t, ws: [Person], at }
+    this.desc = null; // { hero, veh: { id, color, name }, plate }
+  }
+
+  /**
+   * A crime somebody may have seen. Cops nearby report it instantly; otherwise bystanders in
+   * sight start calling it in. Returns true if anyone saw it.
+   */
+  report(reason, level, at) {
+    const g = this.game;
+    if (g.auto) { this.crime(reason, level); return true; }
+    at = at || g.player.target();
+    // a cop in sight: no phone call needed
+    for (const c of [...this.cars, ...g.vehicles.filter((v) => v.kind === 'car' && v.spec.police && v.driver)]) {
+      if (Math.hypot(c.x - at.x, c.z - at.z) < 60 && g.city.lineOfSight(c.x, c.z, at.x, at.z)) { this.crime(reason, level); return true; }
+    }
+    const ws = g.peds.list
+      .filter((p) => !(p.down > 0) && Math.hypot(p.x - at.x, p.z - at.z) < WITNESS_R && g.city.lineOfSight(p.x, p.z, at.x, at.z, 1.6))
+      .sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))
+      .slice(0, 3);
+    if (!ws.length) {
+      if (!this.unseenTip) { this.unseenTip = true; g.hud.toast('Nobody saw that. Crimes only count if someone sees them', 'good'); }
+      return false;
+    }
+    const P = this.pending;
+    if (P) {
+      P.level = Math.max(P.level ?? 0, level ?? this.heat + 1);
+      for (const w of ws) if (!P.ws.includes(w)) P.ws.push(w);
+      P.reason = reason;
+    } else {
+      this.pending = { reason, level: level ?? this.heat + 1, t: CALL_TIME, ws, at: { x: at.x, z: at.z }, near: Math.hypot(ws[0].x - at.x, ws[0].z - at.z) };
+      g.hud.toast('A witness is calling it in · knock them down to stop the call', 'warn');
+    }
+    for (const w of ws) { w.calling = CALL_TIME + 1; w.callAt = this.pending.at; w.flee = 0; }
+    return true;
+  }
+
+  /** Fill in what the police know about you. Cops (full) get the plate too; witnesses only up close. */
+  describe(full, near = 99) {
+    const g = this.game, v = g.player.vehicle;
+    const d = this.desc && this.desc.hero === g.player.name ? this.desc : { hero: g.player.name, veh: null, plate: null };
+    if (v) {
+      v.plate ??= Array.from({ length: 3 }, () => PLATE[Math.floor(Math.random() * PLATE.length)]).join('') + ' ' + String(100 + Math.floor(Math.random() * 900));
+      if (!d.veh || d.veh.id !== v.id) { d.veh = { id: v.id, color: v.color, name: v.kind === 'heli' ? 'helicopter' : v.spec.name }; d.plate = null; }
+      d.veh.color = v.color;
+      if ((full || near < 16) && v.kind === 'car') d.plate = v.plate.slice(0, full ? 7 : 4) + (full ? '' : '•••');
+    }
+    this.desc = d;
+  }
+
+  /** How much of the description still fits you: 0..3. */
+  get match() {
+    const d = this.desc, g = this.game;
+    if (!d) return 0;
+    let m = d.hero === g.player.name ? 1 : 0;
+    const v = g.player.vehicle;
+    if (d.veh && v && d.veh.id === v.id && d.veh.color === v.color) m += 1 + (d.plate ? 1 : 0);
+    return m;
   }
 
   /** Raise heat to at least `level` (or by one if no level is given). */
@@ -37,10 +105,13 @@ export class Police {
     if (this.heat > before) {
       g.hud.toast(reason, 'heat');
       g.audio?.heatUp();
+      if (this.heat >= 3 && before < 3) g.onEvent?.('wanted', { heat: this.heat });
     }
+    if (!g.auto) this.describe(true);
   }
 
   clear(msg) {
+    this.desc = null;
     if (this.heat === 0) return;
     this.heat = 0;
     this.bust = 0;
@@ -58,6 +129,36 @@ export class Police {
     this.cars = []; this.leaving = [];
     if (this.heli) { g.removeVehicle(this.heli); this.heli = null; }
     this.heat = 0; this.bust = 0; this.search = 0;
+    this.desc = null;
+    this.cancelCall();
+  }
+
+  cancelCall() {
+    if (!this.pending) return;
+    for (const w of this.pending.ws) w.calling = 0;
+    this.pending = null;
+  }
+
+  /** Witnesses on the phone: drop the ones knocked down or gone, report when the call connects. */
+  updateCall(dt) {
+    const P = this.pending, g = this.game;
+    if (!P) return;
+    P.t -= dt;
+    P.ws = P.ws.filter((w) => w.calling > 0 && !(w.down > 0) && g.peds.list.includes(w));
+    if (!P.ws.length) {
+      this.pending = null;
+      g.hud.toast('Call dropped: no report', 'good');
+      g.onEvent?.('silenced', {});
+      return;
+    }
+    if (P.t <= 0) {
+      for (const w of P.ws) w.calling = 0;
+      this.pending = null;
+      const before = this.heat;
+      this.crime(`Reported: ${P.reason}`, P.level);
+      this.describe(false, P.near);
+      if (this.heat === before) this.search = 0;
+    }
   }
 
   spawnCar(target) {
@@ -113,6 +214,7 @@ export class Police {
     const g = this.game;
     const t = g.player.target();
     this.cooldown -= dt;
+    this.updateCall(dt);
 
     // leaving units drive off and despawn when far
     if (this.leaving) {
@@ -158,7 +260,9 @@ export class Police {
       if (this.seenFor > 45 && this.heat < 5 && !g.auto) { this.heat++; this.seenFor = 0; g.hud.toast('Heat rising', 'heat'); g.audio?.heatUp(); }
     } else {
       this.search += dt;
-      if (this.search > SEARCH_TIME(this.heat)) { this.clear('You lost them'); g.onEvade?.(); }
+      // a description that no longer fits (new ride, fresh paint) runs the search out sooner
+      const stale = this.desc ? 1 - this.match / 3 : 0;
+      if (this.search > SEARCH_TIME(this.heat) * (1 - 0.45 * stale)) { this.clear('You lost them'); g.onEvent?.('escape', {}); }
     }
 
     // arrest: slow or on foot with a cruiser right there

@@ -129,6 +129,7 @@ export class Missions {
     this.active = null;
     g.money += reward;
     this.done.add(A.def.id);
+    g.onEvent?.('mission', { name: A.def.name });
     g.hud.banner('Mission passed', `${text}  +$${reward.toLocaleString('en-US')}`, 'good');
     g.audio?.cash();
   }

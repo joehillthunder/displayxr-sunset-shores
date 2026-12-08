@@ -119,6 +119,7 @@ export class Gadgets {
     const { o, dir } = aim || this.muzzle();
     this.cool = G.cool;
     const g = this.game, a = g.audio;
+    g.onEvent?.('gadget', { id: G.id });
     if (G.id === 'fireworks') {
       const d = dir.clone(); d.y = Math.max(d.y, 0) + 0.75; d.normalize();
       this.shots.push({ kind: 'rocket', x: o.x, y: o.y, z: o.z, vx: d.x * 30, vy: d.y * 30, vz: d.z * 30, life: 1.1 + Math.random() * 0.4, col: SHELLS[Math.floor(Math.random() * SHELLS.length)] });
@@ -386,7 +387,7 @@ export class Gadgets {
       const d = Math.hypot(p.x - x, p.z - z);
       if (d < R) { p.down = 4; p.vx = (p.x - x) / (d + 0.1) * 9; p.vz = (p.z - z) / (d + 0.1) * 9; p.vy = 6; }
     }
-    if (!g.auto && g.police.heat === 0) g.police.crime('Called down a meteor', 1);
+    if (!g.auto && g.police.heat === 0) g.police.report('Called down a meteor', 1);
   }
 
   // ── projectiles ─────────────────────────────────────────────────────────────────────────

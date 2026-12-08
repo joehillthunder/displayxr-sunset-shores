@@ -15,6 +15,7 @@ export class HUD {
     this.el = {
       heat: $('heat'), money: $('money'), speed: $('speed'), veh: $('veh'), objective: $('objective'),
       toasts: $('toasts'), banner: $('banner'), center: $('center'), prompt: $('prompt'), bust: $('bust'),
+      desc: $('desc'), witness: $('witness'),
       bustFill: $('bust-fill'), health: $('health'), healthFill: $('health-fill'), clock: $('clock'), map: $('minimap'),
     };
     this.ctx = this.el.map.getContext('2d');
@@ -110,6 +111,27 @@ export class HUD {
         const s = document.createElement('span');
         s.className = 'badge' + (k < P.heat ? ' on' : '') + (k < P.heat && !P.seen && Math.floor(g.time * 3) % 2 ? ' blink' : '');
         E.heat.appendChild(s);
+      }
+    }
+    // a witness on the phone, and what the police know about you
+    if (P.pending) { E.witness.style.display = ''; E.witness.textContent = `☎ WITNESS CALLING · ${Math.max(0, P.pending.t).toFixed(1)}`; }
+    else E.witness.style.display = 'none';
+    const d = P.desc, pv = g.player.vehicle;
+    const dk = d ? [d.hero, d.veh?.id, d.veh?.color, d.plate, g.player.name, pv?.id, pv?.color].join('|') : '';
+    if (dk !== this.lastDesc) {
+      this.lastDesc = dk;
+      E.desc.innerHTML = '';
+      if (d) {
+        const chip = (stale, text, swatch) => {
+          const c = document.createElement('span'); c.className = 'd' + (stale ? ' stale' : '');
+          if (swatch !== undefined) { const i = document.createElement('i'); i.style.background = '#' + swatch.toString(16).padStart(6, '0'); c.append(i); }
+          c.append(text); E.desc.append(c);
+        };
+        const l = document.createElement('span'); l.className = 'lbl'; l.textContent = 'WANTED:'; E.desc.append(l);
+        chip(d.hero !== g.player.name, d.hero.toUpperCase());
+        const vStale = !pv || pv.id !== d.veh?.id || pv.color !== d.veh?.color;
+        if (d.veh) chip(vStale, d.veh.name, d.veh.color);
+        if (d.plate) chip(vStale, d.plate);
       }
     }
     // hero chips

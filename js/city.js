@@ -632,7 +632,19 @@ export class City {
       return;
     }
     if (kind === 'docks') {
-      // warehouses along one side, container stacks on the rest
+      // the Spray Shack on the road side of block (1, 1): drive in for a respray
+      const shack = i === 1 && j === 1 ? { x0: x1 - 18, x1: x1 - 2, z0: czB + 8, z1: czB + 22 } : null;
+      if (shack) {
+        const sx = (shack.x0 + shack.x1) / 2, sz = (shack.z0 + shack.z1) / 2;
+        this.addBuilding(sx, sz, shack.x1 - shack.x0, shack.z1 - shack.z0, 6.5, new THREE.Color(0x3a3f4a), [5, 6.5, 0, 3]);
+        this.addTrim(sx, sz, shack.x1 - shack.x0, shack.z1 - shack.z0, 6.5, 0xff3ea5);
+        this.addNeonSign('Spray Shack', '#ff3ea5', shack.x1 + 0.1, 5.2, sz, Math.PI / 2, 12);
+        const door = new THREE.Mesh(new THREE.PlaneGeometry(7, 4.4), new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.6, emissive: 0xff3ea5, emissiveIntensity: 0.05 }));
+        door.position.set(shack.x1 + 0.06, SLAB_H + 2.2, sz); door.rotation.y = Math.PI / 2;
+        this.root.add(door);
+        this.spray = { x: ROADS[i + 1] - LANE, z: sz, r: 7 };
+        this.landmarks.push({ name: 'Spray Shack', x: sx, z: sz, icon: 'spray' });
+      }
       const wh = r() < 0.5;
       if (wh) this.addBuilding(inX0 + 14, czB, 26, inZ1 - inZ0, 10 + r() * 4, new THREE.Color().setHSL(0.08, 0.1, 0.55 + r() * 0.15), [6, 5, 0.3, 3]);
       const cols = [0xc0392b, 0x2471a3, 0xd68910, 0x1e8449, 0x7d3c98, 0xa6acaf, 0xba4a00, 0x117a65];
@@ -640,6 +652,7 @@ export class City {
       for (let cx = sx0; cx < inX1 - 12; cx += 13.5) {
         for (let cz = inZ0 + 2; cz < inZ1 - 3; cz += 3.2) {
           if (r() < 0.25) continue;
+          if (shack && cx + 14 > shack.x0 && cz + 4.5 > shack.z0 && cz - 2 < shack.z1) continue;
           const stack = 1 + Math.floor(r() * 4);
           for (let s = 0; s < stack; s++) this.boxes.push({ x: cx + 6, y: s * 2.6, z: cz + 1.25, w: 12, h: 2.55, d: 2.45, color: r.pick(cols), kind: 'container' });
           this.solids.add({ x0: cx, x1: cx + 12, z0: cz, z1: cz + 2.5, h: stack * 2.6 });
