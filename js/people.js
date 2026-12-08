@@ -292,6 +292,8 @@ export class Person {
     this.spin = 0;
     this.grounded = true;
     this.radius = 0.35;
+    // parkour pose inputs (set by parkour.js for the hero; zero for everyone else)
+    this.spinX = 0; this.spinZ = 0; this.tuck = 0; this.mantle = 0; this.climbing = false; this.climbPhase = 0;
   }
 
   /**
@@ -306,23 +308,26 @@ export class Person {
     this.breath += dt;
     if (this.down > 0) {
       P.rotation.x += (-Math.PI / 2 - P.rotation.x) * Math.min(1, dt * 6);
-      P.position.y = 0.15;
+      P.position.set(0, 0.15, 0); P.rotation.z = 0;
       for (const k of ['armL', 'armR']) L[k].rotation.x = -2.6;
       return;
     }
     P.rotation.x *= Math.exp(-dt * 6);
+    P.rotation.z *= Math.exp(-dt * 10);
     P.position.y = 0;
     const run = clamp((sp - 2.6) / 2.5, 0, 1);
+    const sprint = clamp((sp - 5.5) / 2.5, 0, 1); // full sprint: high knees, pumping arms, more lean
     this.phase += dt * (sp < 0.2 ? 0 : 3.6 + sp * 1.05);
     const a = clamp(sp / 1.6, 0, 1) * (0.5 + run * 0.4);
     const s = Math.sin(this.phase), c = Math.cos(this.phase);
     L.hipL.rotation.x = -s * a; L.hipR.rotation.x = s * a;
     // the knee folds while the leg swings forward, and only a little in stance
-    L.kneeL.rotation.x = (Math.max(0, c) * 1.2 + 0.08) * a * (1 + run * 0.6);
-    L.kneeR.rotation.x = (Math.max(0, -c) * 1.2 + 0.08) * a * (1 + run * 0.6);
+    L.kneeL.rotation.x = (Math.max(0, c) * 1.2 + 0.08) * a * (1 + run * 0.6 + sprint * 0.45);
+    L.kneeR.rotation.x = (Math.max(0, -c) * 1.2 + 0.08) * a * (1 + run * 0.6 + sprint * 0.45);
+    if (sprint > 0) { L.hipL.rotation.x -= Math.max(0, s) * 0.35 * sprint; L.hipR.rotation.x -= Math.max(0, -s) * 0.35 * sprint; }
     L.footL.rotation.x = -Math.max(0, -s) * 0.4 * a + Math.max(0, s) * 0.25 * a;
     L.footR.rotation.x = -Math.max(0, s) * 0.4 * a + Math.max(0, -s) * 0.25 * a;
-    L.armL.rotation.x = s * a * 0.85; L.armR.rotation.x = -s * a * 0.85;
+    L.armL.rotation.x = s * a * (0.85 + sprint * 0.35); L.armR.rotation.x = -s * a * (0.85 + sprint * 0.35);
     L.armL.rotation.z = 0.06 + run * 0.1; L.armR.rotation.z = -0.06 - run * 0.1;
     L.elbowL.rotation.x = -(0.18 + a * 0.35 + run * 0.9 + Math.max(0, s) * 0.25 * a);
     L.elbowR.rotation.x = -(0.18 + a * 0.35 + run * 0.9 + Math.max(0, -s) * 0.25 * a);
@@ -330,15 +335,64 @@ export class Person {
     M.hips.rotation.y = s * 0.13 * a;
     M.hips.rotation.z = c * 0.035 * a;
     M.chest.rotation.y = -s * 0.2 * a;
-    M.chest.rotation.x = 0.03 + run * 0.18;
+    M.chest.rotation.x = 0.03 + run * 0.18 + sprint * 0.12;
     M.neck.rotation.x = -run * 0.12;
     // idle: breathing and a slow weight shift
     const idle = 1 - clamp(sp / 0.6, 0, 1);
     M.chest.scale.set(1, 1 + Math.sin(this.breath * 1.6) * 0.008 * idle, 1);
     M.hips.rotation.z += Math.sin(this.breath * 0.35) * 0.025 * idle;
     M.head.rotation.y = Math.sin(this.breath * 0.23) * 0.35 * idle;
-    if (!this.grounded) { L.hipL.rotation.x = -0.6; L.kneeL.rotation.x = 1.1; L.armL.rotation.x = L.armR.rotation.x = -2.4; }
+    if (!this.grounded && !this.climbing) { L.hipL.rotation.x = -0.6; L.kneeL.rotation.x = 1.1; L.armL.rotation.x = L.armR.rotation.x = -2.4; }
     M.hips.position.y = 0.93 - (1 - Math.abs(c)) * 0.025 * a + Math.abs(c) * 0.02 * a * run;
+    this.parkourPose();
+  }
+
+  /**
+   * Parkour overlays: hand-over-hand climbing, a mantle push-up, a tuck for flips and rolls,
+   * and whole-body spins about the hips (spinX: front flip / forward roll, spinZ: side roll
+   * across a car hood). Angles are wrapped so a finished spin never unwinds.
+   */
+  parkourPose() {
+    const M = this.model, L = M.limbs, P = M.pose;
+    if (this.climbing) {
+      const s = Math.sin(this.climbPhase);
+      L.armL.rotation.set(-2.75 + s * 0.4, 0, 0.22); L.armR.rotation.set(-2.75 - s * 0.4, 0, -0.22);
+      L.elbowL.rotation.x = -0.35 - Math.max(0, s) * 0.6; L.elbowR.rotation.x = -0.35 - Math.max(0, -s) * 0.6;
+      L.hipL.rotation.x = -0.85 - s * 0.45; L.hipR.rotation.x = -0.85 + s * 0.45;
+      L.kneeL.rotation.x = 1.45 + s * 0.4; L.kneeR.rotation.x = 1.45 - s * 0.4;
+      L.footL.rotation.x = L.footR.rotation.x = 0.3;
+      M.hips.rotation.set(0, 0, 0); M.chest.rotation.set(0.08, 0, 0);
+      M.neck.rotation.x = -0.4; M.head.rotation.y = 0;
+      M.hips.position.y = 0.93;
+    }
+    if (this.mantle > 0) {
+      const u = this.mantle, k = Math.sin(Math.PI * u);
+      L.armL.rotation.set(-2.6 + u * 2.3, 0, 0.2); L.armR.rotation.set(-2.6 + u * 2.3, 0, -0.2);
+      L.elbowL.rotation.x = L.elbowR.rotation.x = -0.9 * k;
+      L.hipL.rotation.x = -1.6 * k; L.hipR.rotation.x = -0.5 * k;
+      L.kneeL.rotation.x = 2.0 * k; L.kneeR.rotation.x = 1.0 * k;
+      M.chest.rotation.x = 0.45 * k;
+    }
+    const t = this.tuck;
+    if (t > 0.01) {
+      for (const sd of ['L', 'R']) {
+        L['hip' + sd].rotation.x += (-1.9 - L['hip' + sd].rotation.x) * t;
+        L['knee' + sd].rotation.x += (2.3 - L['knee' + sd].rotation.x) * t;
+        L['arm' + sd].rotation.x += (-1.0 - L['arm' + sd].rotation.x) * t;
+        L['elbow' + sd].rotation.x += (-1.5 - L['elbow' + sd].rotation.x) * t;
+      }
+      M.chest.rotation.x += (0.5 - M.chest.rotation.x) * t;
+      M.neck.rotation.x += (0.4 - M.neck.rotation.x) * t;
+    }
+    if (this.spinX || this.spinZ) {
+      const ax = Math.atan2(Math.sin(this.spinX), Math.cos(this.spinX));
+      const az = Math.atan2(Math.sin(this.spinZ), Math.cos(this.spinZ));
+      const hc = 0.85 * P.scale.y; // spin about the hips, not the feet
+      P.rotation.set(ax, 0, az);
+      P.position.set(hc * Math.sin(az), hc - hc * Math.cos(ax) * Math.cos(az), -hc * Math.sin(ax));
+    } else if (!this.down) {
+      P.position.x = 0; P.position.z = 0;
+    }
   }
 
   sync() {

@@ -19,7 +19,7 @@ Everything is original and procedural: no model, texture or audio files.
 
 | | |
 |---|---|
-| On foot | WASD move, Shift sprint, Space jump, F get in |
+| On foot | WASD run, Shift sprint, Space jump (again in mid-air: double jump with a front flip), F get in. Run into any building to climb it (W/S up/down, A/D shimmy, Space kicks off the wall) and mantle onto the roof; sprint at a car to roll across the hood; long drops end in a landing roll |
 | Car | W/S gas/brake, A/D steer, Space handbrake, R radio, H horn, F get out |
 | Helicopter | Space/Shift up/down, W/S forward/back, A/D turn, Q/E strafe, F get out (landed) |
 | Anywhere | E start mission, C camera distance, drag to look, T time of day, Esc menu |

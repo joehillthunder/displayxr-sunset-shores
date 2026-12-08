@@ -7,6 +7,7 @@ import { Daylight } from './sky.js';
 import { Car, Heli, TRAFFIC_TYPES } from './vehicles.js';
 import { Person, Pedestrians, randomLook } from './people.js';
 import { Gadgets } from './gadgets.js';
+import { Parkour, ParkourDemo } from './parkour.js';
 import { TrafficDriver, lanePose } from './ai.js';
 import { Police } from './police.js';
 import { FX } from './fx.js';
@@ -32,7 +33,7 @@ class Player {
     this.person = new Person({ build: 'm', skin: 0xc68642, hair: 0x1a1110, eye: '#2a1a10', hairStyle: 'short', topType: 'jacket', top: 0x1f8a8a, inner: 0xffffff, bottomType: 'jeans', bottom: 0x22283a, shoes: 0xffffff, h: 1.02, stubble: true });
     this.mode = 'foot';
     this.vehicle = null;
-    this.jumpV = 0;
+    this.parkour = new Parkour(game, this.person);
     game.scene.add(this.person.group);
   }
 
@@ -62,6 +63,7 @@ class Player {
       if (v.driver === 'cop') g.police.cars = g.police.cars.filter((c) => c !== v);
     } else if (v.kind === 'car' && v.spec.police) g.police.crime('Stole a police car', 2);
     else if (v.kind === 'heli' && v.police) g.police.crime('Stole a police helicopter', 2);
+    this.parkour.reset();
     v.driver = 'player';
     v.driverAI = null;
     v.siren = false;
@@ -93,12 +95,20 @@ class Player {
     this.vehicle = null;
     this.mode = 'foot';
     p.group.visible = true;
+    this.parkour.reset();
+    p.grounded = true; p.vy = p.down > 0 ? p.vy : 0;
+    if (!this.game.auto && !this.footTips) { this.footTips = true; this.game.hud.toast('On foot · Shift sprint · Space twice: flip · run at a wall: climb · sprint at a car: roll over'); }
   }
 
   update(dt, input) {
     const g = this.game;
     const v = this.vehicle;
-    if (g.auto) return;
+    if (g.auto) {
+      // demo mode: the parkour routine drives the hero while out of the car
+      const c = g.parkourDemo.control(dt);
+      if (c && !this.vehicle) this.walk(dt, c);
+      return;
+    }
     if (input.use) {
       if (v) this.exit();
       else { const n = g.nearestVehicle(); if (n) this.enter(n); }
@@ -120,47 +130,12 @@ class Player {
       p.vy -= 18 * dt; p.y += p.vy * dt;
       p.x += p.vx * dt; p.z += p.vz * dt;
       p.vx *= Math.exp(-dt * 2); p.vz *= Math.exp(-dt * 2);
-      const gy = g.city.groundAt(p.x, p.z);
+      const gy = this.parkour.floorAt(p.x, p.z, p.y);
       if (p.y < gy) { p.y = gy; p.vy = 0; }
+      this.parkour.reset();
       return;
     }
-    const cy = g.camera.yaw + g.camera.orbit;
-    const fx = Math.sin(cy), fz = Math.cos(cy);
-    const rx = -fz, rz = fx;
-    let mx = fx * c.y + rx * c.x, mz = fz * c.y + rz * c.x;
-    const l = Math.hypot(mx, mz);
-    const speed = c.sprint ? 7.4 : 4.6;
-    if (l > 0.1) {
-      mx /= Math.max(1, l); mz /= Math.max(1, l);
-      const want = Math.atan2(mx, mz);
-      let d = want - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-      p.yaw += d * Math.min(1, dt * 12);
-    }
-    const acc = Math.min(1, dt * 10);
-    p.vx += (mx * speed - p.vx) * acc;
-    p.vz += (mz * speed - p.vz) * acc;
-    const gy = g.city.groundAt(p.x, p.z);
-    if (c.jump && p.grounded) { p.vy = 5.2; p.grounded = false; }
-    p.vy -= 16 * dt;
-    p.y += p.vy * dt;
-    if (p.y <= gy) { p.y = gy; p.vy = 0; p.grounded = true; }
-    p.x += p.vx * dt; p.z += p.vz * dt;
-    const res = g.city.collideCircle(p.x, p.z, 0.38, p.y + 0.1);
-    if (res) { p.x = res.x; p.z = res.z; }
-    // don't walk through cars
-    for (const v of g.vehicles) {
-      if (v.kind !== 'car') continue;
-      const dx = p.x - v.x, dz = p.z - v.z;
-      const fx2 = v.fwdX, fz2 = v.fwdZ;
-      const along = dx * fx2 + dz * fz2, side = dx * fz2 - dz * fx2;
-      const hl = v.spec.L / 2 + 0.3, hw = v.spec.W / 2 + 0.3;
-      if (Math.abs(along) < hl && Math.abs(side) < hw) {
-        const pa = hl - Math.abs(along), ps = hw - Math.abs(side);
-        if (pa < ps) { p.x += fx2 * Math.sign(along) * pa; p.z += fz2 * Math.sign(along) * pa; }
-        else { p.x += fz2 * Math.sign(side) * ps; p.z += -fx2 * Math.sign(side) * ps; }
-      }
-    }
-    if (p.y < SEA_Y - 0.3) { p.y = SEA_Y - 0.3; }
+    this.parkour.step(dt, c, g.camera.yaw + g.camera.orbit);
   }
 }
 
@@ -204,6 +179,7 @@ export class Game {
     this.hud = new HUD(this);
     this.missions = new Missions(this);
     this.gadgets = new Gadgets(this);
+    this.parkourDemo = new ParkourDemo(this);
 
     // parked cars, police cruisers at HQ, helicopters on their pads
     const S = this.city.spawns;
@@ -345,8 +321,9 @@ export class Game {
     p.person.x = at.x; p.person.z = at.z; p.person.y = this.city.groundAt(at.x, at.z);
     p.person.down = 0; p.person.vx = p.person.vz = 0;
     p.person.yaw = at.yaw || 0;
+    p.parkour.reset();
     this.camera.yaw = p.person.yaw;
-    this.camera.snapNext = true;
+    this.camera.snap = true;
     this.police.reset();
     if (this.auto) this.startAuto();
   }
@@ -457,7 +434,7 @@ export class Game {
 
     for (const v of this.vehicles) {
       if (v.held) continue; // in a tractor beam or mid-air: the gadgets move it
-      if (v.driverAI && v.driver !== 'cop' && v.driver !== 'racer' && !v.dead) v.driverAI.update(dt, this);
+      if (v.driverAI && v.driver !== 'cop' && v.driver !== 'racer' && !v.dead && !(v === this.player.vehicle && this.parkourDemo.braking)) v.driverAI.update(dt, this);
       if (!v.dead || v.kind === 'heli') v.update(dt, this.city);
       else if (v.kind === 'car') { v.vy = (v.vy || 0) - 18 * dt; v.y = Math.max(this.city.groundAt(v.x, v.z), v.y + v.vy * dt); }
     }
@@ -492,12 +469,19 @@ export class Game {
 
   updateAuto(dt) {
     // keep a chase going in demo mode
+    this.parkourDemo.update(dt);
     this.autoHeatT -= dt;
     if (this.autoHeatT <= 0 && this.police.heat < 2) { this.police.crime('Demo: police pursuit', 2 + Math.floor(Math.random() * 2)); }
     if (this.autoHeatT <= 0) this.autoHeatT = 20;
     const v = this.player.vehicle;
     if (v && v.driverAI?.autopilot) {
       v.health = Math.max(v.health, 70); // the demo car shrugs off the ramming
+      if (this.parkourDemo.braking) {
+        // pulling over for the parkour break
+        v.ctl.throttle = 0; v.ctl.handbrake = false; v.ctl.steer *= 0.3;
+        const k = Math.exp(-dt * 1.2); v.vx *= k; v.vz *= k;
+        return;
+      }
       v.driverAI.update(dt, this);
       // never stop for long in demo mode
       v.ctl.handbrake = false;

@@ -60,8 +60,10 @@ export class ChaseCam {
     } else {
       const per = p.person;
       const sp = Math.hypot(per.vx, per.vz);
-      if (sp > 0.5) this.yaw += angleDiff(this.yaw, per.yaw) * Math.min(1, dt * 1.2);
-      dist = 4.6 * this.zoom * modeK; height = 1.1; lookUp = 1.5;
+      const climbing = p.parkour.act?.kind === 'climb';
+      // climbing, swing round behind the hero so the wall is straight ahead
+      if (sp > 0.5 || climbing) this.yaw += angleDiff(this.yaw, per.yaw) * Math.min(1, dt * (climbing ? 2.5 : 1.2));
+      dist = (climbing ? 6.5 : 4.6) * this.zoom * modeK; height = 1.1; lookUp = climbing ? 2.2 : 1.5;
     }
     const yaw = this.yaw + this.orbit;
     const pitch = this.pitch;
@@ -82,7 +84,8 @@ export class ChaseCam {
     }
     cy = Math.max(cy, game.city.groundAt(cx, cz) + 0.5, -0.4);
     const k = Math.min(1, dt * (p.mode === 'heli' ? 5 : 9));
-    this.pos.lerp(new THREE.Vector3(cx, cy, cz), k);
+    if (this.snap) { this.pos.set(cx, cy, cz); this.snap = false; }
+    else this.pos.lerp(new THREE.Vector3(cx, cy, cz), k);
     this.look.set(tx, ty, tz);
     this.apply(game, dt);
   }
@@ -98,6 +101,38 @@ export class ChaseCam {
     game.stage.focusDist = clamp(this.cam.position.distanceTo(this.look), 2, 60);
   }
 
+  /**
+   * Demo mode on foot (the parkour break): a close follow camera that trails the hero's heading
+   * smoothly, so flips, rolls and wall climbs (where the hero turns to face the wall) don't
+   * whip the view around. Climbing, it pulls back and looks up the wall.
+   */
+  footCinematic(dt, game, t, ent) {
+    const per = game.player.person;
+    if (!this.footYawSet) { this.yaw = ent.yaw; this.footYawSet = true; this.pos.set(t.x - Math.sin(ent.yaw) * 6, t.y + 2.5, t.z - Math.cos(ent.yaw) * 6); }
+    const pk = game.player.parkour;
+    const climbing = pk.act?.kind === 'climb' || pk.act?.kind === 'mantle';
+    let head = ent.yaw;
+    const sp = Math.hypot(per.vx, per.vz);
+    if (!climbing && sp > 1) head = Math.atan2(per.vx, per.vz);
+    this.yaw += angleDiff(this.yaw, head) * Math.min(1, dt * (climbing ? 2.5 : 1.4));
+    const dist = climbing ? 8.5 : 6.2, up = climbing ? -0.6 : 2.2;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const ty = (t.y || 0) + 1.1;
+    const target = new THREE.Vector3(t.x - fx * dist + fz * 1.2, ty + up, t.z - fz * dist - fx * 1.2);
+    // never inside a building: slide in toward the hero, then rise
+    for (let k = 1; k >= 0.2; k -= 0.1) {
+      const x = t.x + (target.x - t.x) * k, z = t.z + (target.z - t.z) * k;
+      if (game.city.surfaceAt(x, z, 0.4) < target.y - 0.3) { target.x = x; target.z = z; break; }
+      if (k < 0.25) target.y = game.city.surfaceAt(t.x, t.z, 0.4) + 3;
+    }
+    target.y = Math.max(target.y, game.city.groundAt(target.x, target.z) + 0.6);
+    if (this.snap) { this.pos.copy(target); this.snap = false; }
+    else this.pos.lerp(target, Math.min(1, dt * 5));
+    this.look.set(t.x, ty + (climbing ? 1.2 : 0), t.z);
+    this.shotT = 0.01; // cut to a fresh shot when back in the car
+    this.apply(game, dt);
+  }
+
   /** Demo mode: cut to a given shot now and hold it (used to frame the gadget showcase). */
   forceShot(name, sec) {
     const i = SHOTS.indexOf(name);
@@ -109,6 +144,8 @@ export class ChaseCam {
 
   /** Demo mode: cut between shots every few seconds. */
   cinematic(dt, game, t, ent) {
+    if (game.player.mode === 'foot') return this.footCinematic(dt, game, t, ent);
+    this.footYawSet = false;
     this.shotT -= dt;
     if (this.shotT <= 0) {
       this.shot = (this.shot + 1) % SHOTS.length;

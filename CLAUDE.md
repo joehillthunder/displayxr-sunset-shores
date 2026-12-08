@@ -26,6 +26,7 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
 | `js/ai.js` | `steerTo`, `TrafficDriver` (right-hand lanes, random turns), `PoliceDriver`, `RacerDriver` |
 | `js/police.js` | Heat 0–5, spawn/despawn cruisers, police heli + searchlight, line-of-sight search timer, arrest meter |
 | `js/people.js` | Jointed `Person` (lathed torso/pelvis, tapered limbs, painted canvas faces, 8 hairstyles, layered clothes, gait), `Pedestrians` (sidewalk loops, flee, knocked down then get up) |
+| `js/parkour.js` | On-foot movement: jog/sprint, double jump + flip, car-hood roll, wall climb + mantle (any `Solids` box, roofs are floors), landing roll; `ParkourDemo` = the scripted parkour break in `?auto` |
 | `js/gadgets.js` | 5 gadgets (fireworks, paint, gravity gun, shock pulse, meteor flare), keys 1–5/Tab + G; demo-mode showcase every 11 s |
 | `js/missions.js` | Marker beams; race, parcel, sky tour, getaway |
 | `js/fx.js` | Point-sprite pools (sparks, smoke, fire, explosion), skid marks, explosion light |
@@ -46,6 +47,8 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
 - Facades (`facadeMaterial`) do interior mapping in the fragment shader, anti-aliased with `fwidth`: far windows fade
   to their average (`lod`) so towers don't sparkle; keep that when adding facade detail. Roads use `wetRoad` (uWet).
 - Shadow camera is snapped to texels (sky.js); ground decals use polygonOffset; no strobing lights (read as flicker).
+- Parkour sets pose flags on the Person (`spinX`/`spinZ`/`tuck`/`climbing`/`mantle`); `Person.parkourPose` turns them into
+  a pose and spins about the hips. Demo mode takes a parkour break every ~75 s (first at ~38 s); every phase has a timeout.
 - Held/thrown cars set `v.held`: the game loop and car-car collisions skip them, gadgets.js moves them.
 - Demo mode (`game.auto`): police tail instead of ramming, no arrests, crimes ignored except `Demo…`.
 
@@ -59,4 +62,7 @@ headless Chrome over CDP. Software GL (swiftshader) only renders a few fps, so t
 - Heli: enter the heliport heli, override `game.input.heli`, `simulate()`; it should climb and fly.
 - Gadgets: `?auto&freeze&time=21.5`, `simulate(62)` runs all five showcases (fireworks ~11 s, paint ~20, gravity ~31,
   pulse ~42, meteor ~53); check `gadgets.splatNext`, cars with `stall > 0`, peds with `down > 0`.
+  Set `parkourDemo.wait = 1e9` first, or the parkour break at ~38 s shifts the later ones.
+- Parkour: `?auto&freeze&time=15`, set `parkourDemo.wait = 0.1`, step `g.update(1/30)` and log `parkourDemo.s.phase` /
+  `player.parkour.act`: stop → backoff → turn → vault → flip → toWall → climb → roof → leap (roll) → return, in ~25 s.
 - Race: put the car at the pink marker (276.5, −152), `missions.tryStart()`, rivals' `driverAI.cp` rises.
