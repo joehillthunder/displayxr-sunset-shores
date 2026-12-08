@@ -1,6 +1,45 @@
 // Keyboard, mouse and gamepad, read once per frame into one control snapshot.
+//
+// Controllers: any pad the browser exposes with the standard mapping (Xbox, PlayStation, Switch Pro,
+// 8BitDo, Steam Deck / handheld PCs). Face buttons are by position, so Xbox A = PlayStation ✕ =
+// Switch B. A few pad buttons also stand in for keys (PAD_KEYS), so the menus, phone and camera
+// work on a pad without their own code. On-screen prompts ask `label(action)` for the glyph of
+// whatever was used last. On Xbox's Edge browser the pad drives a mouse cursor unless the page asks
+// for raw gamepad input, which we do.
 
 import { clamp } from './util.js';
+
+// pad button → the key it stands in for (standard mapping indices)
+const PAD_KEYS = { 9: 'Escape', 12: 'KeyP', 13: 'KeyC', 4: 'KeyR', 11: 'KeyH' };
+
+// prompt labels per action: keyboard, then pad button index (or a stick/trigger name)
+const ACTIONS = {
+  use: ['F', 3], action: ['E', 2], jump: ['Space', 0], sprint: ['Shift', 5], gadget: ['G', 1],
+  gadgetSel: ['1–5', 'dpadLR'], switch: ['X', 8], phone: ['P', 12], phoneTabs: ['[ ]', 'dpadLR'], radio: ['R', 4],
+  horn: ['H', 11], pause: ['Esc', 9], camera: ['C', 13], drive: ['W/S', 'triggers'], steer: ['A/D', 'lstick'],
+  move: ['WASD', 'lstick'], look: ['drag', 'rstick'], handbrake: ['Space', 0], up: ['Space', 7], down: ['Shift', 6],
+  strafe: ['Q/E', 'bumpers'], slide: ['Space', 0],
+};
+const GLYPHS = {
+  xbox: ['Ⓐ', 'Ⓑ', 'Ⓧ', 'Ⓨ', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS', 'D-pad ▲', 'D-pad ▼', 'D-pad ◀', 'D-pad ▶'],
+  playstation: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', 'D-pad ▲', 'D-pad ▼', 'D-pad ◀', 'D-pad ▶'],
+  // Switch Pro by position: bottom B, right A, left Y, top X
+  nintendo: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+', 'L-stick press', 'R-stick press', 'D-pad ▲', 'D-pad ▼', 'D-pad ◀', 'D-pad ▶'],
+};
+const PAD_EXTRA = {
+  xbox: { dpadLR: 'D-pad ◀▶', triggers: 'RT/LT', lstick: 'left stick', rstick: 'right stick', bumpers: 'LB/RB' },
+  playstation: { dpadLR: 'D-pad ◀▶', triggers: 'R2/L2', lstick: 'left stick', rstick: 'right stick', bumpers: 'L1/R1' },
+  nintendo: { dpadLR: 'D-pad ◀▶', triggers: 'ZR/ZL', lstick: 'left stick', rstick: 'right stick', bumpers: 'L/R' },
+};
+
+/** Which family a pad belongs to, from its id string (vendor ids: Sony 054c, Nintendo 057e). */
+export function padFamily(id = '') {
+  const s = id.toLowerCase();
+  if (/xbox|045e|xinput/.test(s)) return 'xbox'; // before Sony: Xbox pads are also "Wireless Controller"
+  if (/054c|dualsense|dualshock|playstation|wireless controller/.test(s)) return 'playstation';
+  if (/057e|nintendo|pro controller|joy-con/.test(s)) return 'nintendo';
+  return 'xbox';
+}
 
 export class Input {
   constructor(el) {
@@ -10,7 +49,14 @@ export class Input {
     this.wheel = 0;
     this.pad = null;
     this.padPrev = [];
+    this.usingPad = false; // the last thing touched was a controller (prompts show pad glyphs)
+    this.padKind = 'xbox';
+    // Xbox Edge: deliver the controller as a gamepad, not as a mouse cursor
+    try { if ('gamepadInputEmulation' in navigator) navigator.gamepadInputEmulation = 'gamepad'; } catch { /* read-only elsewhere */ }
+    addEventListener('gamepadconnected', (e) => { this.padKind = padFamily(e.gamepad.id); this.usingPad = true; this.onDevice?.(); });
+    addEventListener('pointerdown', () => { if (this.usingPad) { this.usingPad = false; this.onDevice?.(); } }, true);
     addEventListener('keydown', (e) => {
+      if (this.usingPad && !e.repeat) { this.usingPad = false; this.onDevice?.(); }
       if (e.target?.tagName === 'INPUT') return;
       if (!this.keys.has(e.code)) this.hits.add(e.code);
       this.keys.add(e.code);
@@ -34,19 +80,43 @@ export class Input {
 
   /** Gamepad: standard mapping. */
   poll() {
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    this.pad = [...pads].find((p) => p && p.connected) || null;
+    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter((p) => p && p.connected) : [];
+    // prefer a pad with the standard layout; the most recently active one wins
+    this.pad = pads.filter((p) => p.mapping === 'standard').sort((a, b) => b.timestamp - a.timestamp)[0] || pads[0] || null;
     const P = this.pad;
     this.padHits = new Set();
+    if (!!P !== !!this.hadPad) { this.hadPad = !!P; if (P) this.padKind = padFamily(P.id); this.onDevice?.(); }
     if (P) {
       P.buttons.forEach((b, i) => { if (b.pressed && !this.padPrev[i]) this.padHits.add(i); });
       this.padPrev = P.buttons.map((b) => b.pressed);
-    }
+      for (const i of this.padHits) if (PAD_KEYS[i]) this.hits.add(PAD_KEYS[i]);
+      const kind = padFamily(P.id);
+      const active = this.padHits.size > 0 || P.axes.some((a) => Math.abs(a) > 0.5);
+      if ((active && !this.usingPad) || kind !== this.padKind) { this.usingPad = this.usingPad || active; this.padKind = kind; this.onDevice?.(); }
+    } else this.padPrev = [];
   }
 
   padBtn(i) { return !!this.pad?.buttons[i]?.pressed; }
   padHit(i) { return !!this.padHits?.has(i); }
-  padAxis(i) { const v = this.pad?.axes[i] ?? 0; return Math.abs(v) < 0.15 ? 0 : v; }
+  padAxis(i) { const v = this.pad?.axes[i] ?? 0; return Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85; }
+
+  /** Prompt text for an action: the key, or the pad glyph when a controller was used last. */
+  label(action) {
+    const a = ACTIONS[action];
+    if (!a) return action;
+    if (!this.usingPad) return a[0];
+    return typeof a[1] === 'number' ? GLYPHS[this.padKind][a[1]] : PAD_EXTRA[this.padKind][a[1]];
+  }
+
+  /** Controller rumble (where the browser supports it): strong/weak 0..1. */
+  rumble(strong, weak = strong, ms = 180) {
+    const act = this.pad?.vibrationActuator;
+    if (!act || !this.usingPad) return;
+    const now = performance.now();
+    if (now < (this.rumbleUntil || 0) && strong <= (this.rumbleK || 0)) return; // don't stack small buzzes on a big one
+    this.rumbleUntil = now + ms; this.rumbleK = strong;
+    act.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1) }).catch?.(() => {});
+  }
 
   /** Drive controls. Steer +1 = right. */
   car() {
@@ -70,7 +140,7 @@ export class Input {
     if (this.pad) {
       fwd = fwd || -this.padAxis(1);
       turn = turn || this.padAxis(0);
-      strafe = strafe || this.padAxis(2);
+      strafe = strafe || (this.padBtn(5) ? 1 : 0) - (this.padBtn(4) ? 1 : 0);
       const rt = this.pad.buttons[7]?.value || 0, lt = this.pad.buttons[6]?.value || 0;
       lift = lift || rt - lt;
     }

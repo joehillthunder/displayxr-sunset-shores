@@ -107,9 +107,10 @@ class Player {
       per.riding = v.spec.pose; per.swimming = false;
     } else per.group.visible = false;
     g.audio?.blip(660, 0.08);
-    if (g.auto) { /* quiet in demo mode */ } else if (v.kind === 'car') g.hud.toast(`${v.spec.name} · R: radio (${STATIONS[g.audio?.station ?? 0].name})`);
-    else if (v.kind === 'boat') g.hud.toast(`${v.spec.name} · W/S throttle, A/D steer, Space power-slide · hit the orange ramps!`);
-    else g.hud.toast('Helicopter · Space up, Shift down, W/S fly, A/D turn, Q/E strafe');
+    const L = (a) => g.input.label(a);
+    if (g.auto) { /* quiet in demo mode */ } else if (v.kind === 'car') g.hud.toast(`${v.spec.name} · ${L('radio')}: radio (${STATIONS[g.audio?.station ?? 0].name})`);
+    else if (v.kind === 'boat') g.hud.toast(`${v.spec.name} · ${L('drive')} throttle, ${L('steer')} steer, ${L('slide')} power-slide · hit the orange ramps!`);
+    else g.hud.toast(`Helicopter · ${L('up')} up, ${L('down')} down, ${g.input.usingPad ? 'left stick' : 'W/S'} fly, ${L('strafe')} strafe`);
   }
 
   exit() {
@@ -140,7 +141,7 @@ class Player {
     p.group.visible = true;
     this.parkour.reset();
     p.grounded = true; p.vy = p.down > 0 ? p.vy : 0;
-    if (!this.game.auto && !this.footTips) { this.footTips = true; this.game.hud.toast('On foot · Shift sprint · Space twice: flip · run at a wall: climb · sprint at a car: roll over'); }
+    if (!this.game.auto && !this.footTips) { this.footTips = true; const L = (a) => this.game.input.label(a); this.game.hud.toast(`On foot · ${L('sprint')} sprint · ${L('jump')} twice: flip · run at a wall: climb · sprint at a car: roll over`); }
   }
 
   update(dt, input) {
@@ -440,7 +441,7 @@ export class Game {
       return;
     }
     const s = this.fuelStop();
-    if (s && v.fuel < 0.97) this.fuelPrompt = `E · Refuel ($${Math.ceil((1 - v.fuel) * 90)})`;
+    if (s && v.fuel < 0.97) this.fuelPrompt = `${this.input.label('action')} · Refuel ($${Math.ceil((1 - v.fuel) * 90)})`;
   }
 
   tryRefuel() {
@@ -647,6 +648,10 @@ export class Game {
     for (const h of this.players) if (h !== this.player) h.idle(dt);
     this.vehicleFX(dt);
     this.fx.update(dt);
+    // controller rumble follows the camera shake (crashes, explosions, landings, gator chomps)
+    const sh = this.fx.shake || 0;
+    if (sh > (this.lastShake || 0) + 0.05 && !this.trailer.active) input.rumble(Math.min(1, sh * 1.6), Math.min(1, sh), 140 + sh * 300);
+    this.lastShake = sh;
     this.fx.setScale(this.stage.canvas.height, this.stage.cam.fov);
     this.camera.update(dt, this, this.auto ? null : input);
     this.city.update(dt, this.time, this.night);

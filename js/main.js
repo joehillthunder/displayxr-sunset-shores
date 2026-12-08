@@ -19,7 +19,10 @@ const canvas = $('scene');
 const stage = new Stage(canvas);
 const audio = new Audio();
 const input = new Input(canvas);
-const quality = P.get('quality') || localStorage.getItem('shores.quality') || 'ultra';
+// Xbox (Edge on the console): a TV, a controller and a console GPU. Start at medium with a TV-safe HUD.
+const XBOX = /xbox/i.test(navigator.userAgent);
+if (XBOX) document.body.classList.add('tv');
+const quality = P.get('quality') || localStorage.getItem('shores.quality') || (XBOX ? 'medium' : 'ultra');
 const opts = {
   quality,
   auto: P.has('auto'),
@@ -48,8 +51,18 @@ function boot() {
   let ti = 0;
   game.cycleTime = () => { ti = (ti + 1) % TIMES.length; game.sky.setHour(TIMES[ti][0]); game.hud.toast('🕑 ' + TIMES[ti][1]); };
   stage.onTick = (dt) => {
+    // a slow frame (heavy load, a busy PC) runs as two half steps instead of slowing the game
+    // down: game.update clamps dt to 1/30, so below 30 fps everything used to crawl
+    if (dt > 1 / 30 && !game.paused) { const h = Math.min(dt, 1 / 15) / 2; step(h); step(h); }
+    else step(dt);
+  };
+  const step = (dt) => {
     game.update(dt);
-    if (input.padHits?.size) { lastInput = performance.now(); if (game.trailer.active) exitTrailer(); }
+    if (input.padHits?.size) {
+      lastInput = performance.now();
+      if (game.trailer.active) exitTrailer();
+      else padMenus();
+    }
   };
   if (P.has('depth')) stage.setDepth(parseFloat(P.get('depth')));
   if (P.has('play') || P.has('auto')) begin();
@@ -77,12 +90,49 @@ function startTrailer() {
   if (P.has('record') && !recorded) { recorded = true; game.trailer.record(); }
 }
 
+// ── controller menus ────────────────────────────────────────────────────────────────────────
+// The title and pause menus on a pad: D-pad/stick to move, A to press, ◀▶ to change a slider or
+// list, B or Menu to resume.
+function padMenus() {
+  const hit = (i) => input.padHit(i);
+  if (!started && !$('title').classList.contains('hidden')) {
+    if (hit(0) || hit(9)) begin(false);
+    return;
+  }
+  if (!game.paused || $('pause').classList.contains('hidden')) return;
+  const items = [...$('pause').querySelectorAll('button, select, input')];
+  let i = items.indexOf(document.activeElement);
+  if (i < 0) { items[0].focus(); i = 0; if (!hit(12) && !hit(13)) return; }
+  if (hit(1)) { togglePause(false); return; }
+  if (hit(13)) items[(i + 1) % items.length].focus();
+  if (hit(12)) items[(i - 1 + items.length) % items.length].focus();
+  const el = document.activeElement;
+  if (hit(14) || hit(15)) {
+    const d = hit(15) ? 1 : -1;
+    if (el.tagName === 'INPUT') { el.value = clamp01(el, parseFloat(el.value) + d * parseFloat(el.step || 0.1)); el.dispatchEvent(new Event('input')); }
+    else if (el.tagName === 'SELECT') { el.selectedIndex = (el.selectedIndex + d + el.options.length) % el.options.length; el.dispatchEvent(new Event('change')); }
+    else items[(i + d + items.length) % items.length].focus();
+  }
+  if (hit(0) && el.tagName === 'BUTTON') el.click();
+}
+const clamp01 = (el, v) => Math.min(parseFloat(el.max), Math.max(parseFloat(el.min), v));
+
+// the attract loop's prompt follows whatever is plugged in
+input.onDevice = () => {
+  const pr = document.querySelector('.tr-press');
+  if (pr) pr.textContent = input.pad || input.usingPad ? 'PRESS ANY BUTTON · TAP TO PLAY' : 'PRESS ANY KEY · TAP TO PLAY';
+};
+addEventListener('gamepadconnected', () => input.onDevice());
+
 function exitTrailer() {
   if (!game.trailer.active) return;
   game.trailer.stop();
   input.hits.clear();
   begin(false);
-  game.hud.toast('WASD drive · F get out · X switch hero · P phone · Esc menu');
+  const L = (a) => input.label(a);
+  game.hud.toast(input.usingPad
+    ? `${L('drive')} drive · ${L('use')} get out · ${L('switch')} switch hero · ${L('phone')} phone · ${L('pause')} menu`
+    : 'WASD drive · F get out · X switch hero · P phone · Esc menu');
 }
 
 addEventListener('keydown', () => { lastInput = performance.now(); }, true);

@@ -42,7 +42,27 @@ Everything is original and procedural: no model, texture or audio files.
 | Swimming | WASD swim, Shift fast crawl; swim to a dock edge or the sand to climb out |
 | Anywhere | X switch hero, P phone (`[` `]` tabs), E start mission or refuel at a pump, C camera distance, drag to look, T time of day, Esc menu |
 
-Gamepads work (standard mapping).
+**Controllers:** any pad the browser sees with the standard layout: Xbox, PlayStation (DualSense /
+DualShock), Switch Pro, 8BitDo, and handheld PCs like Steam Deck and ROG Ally. On-screen prompts switch to
+that controller's buttons (Ⓐ/✕/B…) as soon as you touch it, and back to keys when you type. Crashes rumble.
+
+| Pad (Xbox names) | |
+|---|---|
+| Left stick / right stick | move, steer, fly / camera |
+| RT / LT | gas / brake · heli up / down |
+| Ⓐ | jump, handbrake, power-slide |
+| Ⓨ | get in / out |
+| Ⓧ | start a mission, refuel |
+| Ⓑ | use gadget (D-pad ◀▶ picks one) |
+| RB (or press the left stick) | sprint · heli strafe with LB/RB |
+| LB · press right stick | radio · horn |
+| D-pad ▲ / ▼ | phone (◀▶ tabs) / camera distance |
+| View · Menu | switch hero · pause (D-pad + Ⓐ in menus, Ⓑ back) |
+
+**Consoles:** on **Xbox** open the URL in the console's Microsoft Edge browser. It plays in 2D with the
+controller, starts at Medium quality and keeps the HUD inside the TV-safe area. PlayStation and Switch
+have no general-purpose browser that can run it, and a native console build would need each platform's
+developer program. Glasses-free 3D needs a DisplayXR display on a PC.
 
 Graphics (all procedural, no asset files): interior-mapped windows (every pane looks into a
 room with real parallax), wet streets with puddles and lamp reflections, sun-lit atmospheric haze,

@@ -241,7 +241,7 @@ export class Trailer {
       },
       {
         // the switch: straight up off Rio, across the island, down onto Kai
-        name: 'switch', dur: 3.6, cap: ['TWO HEROES', 'Press X to switch'],
+        name: 'switch', dur: 3.6, cap: ['TWO HEROES', 'Switch between Kai and Rio any time'],
         setup() {
           const G = g();
           const ski = rio().vehicle;

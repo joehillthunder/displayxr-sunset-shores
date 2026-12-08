@@ -17,10 +17,26 @@ import { nodePos, PIER, SEA_Y } from './city.js';
 
 const BEAM_H = 60;
 
+// The light column is a soft glow, not a tube: bright at the base, fading out toward the top and
+// at the silhouette edges, and untouched by the haze. A flat-shaded, fogged cylinder read from a
+// distance as a pale slab hanging in the sky, which looked like broken rendering.
+const beamMat = (color) => new THREE.ShaderMaterial({
+  uniforms: { uColor: { value: new THREE.Color(color) }, uOp: { value: 0.16 } },
+  vertexShader: `varying float vY; varying vec3 vN; varying vec3 vV;
+    void main() { vY = position.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `uniform vec3 uColor; uniform float uOp; varying float vY; varying vec3 vN; varying vec3 vV;
+    void main() {
+      float edge = abs(dot(normalize(vN), normalize(vV)));
+      float up = 1.0 - clamp(vY / ${BEAM_H.toFixed(1)}, 0.0, 1.0);
+      float a = uOp * 2.2 * pow(edge, 1.6) * up * up;
+      gl_FragColor = vec4(uColor * a, 1.0);
+    }`,
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false,
+});
+
 function beam(color, radius = 4) {
   const g = new THREE.Group();
-  const col = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, BEAM_H, 32, 1, true).translate(0, BEAM_H / 2, 0),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, BEAM_H, 32, 8, true).translate(0, BEAM_H / 2, 0), beamMat(color));
   const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.18, 8, 48).rotateX(Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(4), toneMapped: false }));
   ring.position.y = 0.35;
@@ -72,9 +88,9 @@ export class Missions {
     const g = this.game, t = g.player.target();
     const time = g.time;
     for (const { b } of this.markers) {
-      b.visible = !this.active;
+      b.visible = !this.active && !g.trailer?.active;
       // fade a beam as you reach it, so it never fills the screen
-      b.children[0].material.opacity = 0.16 * Math.min(1, Math.max(0.15, (Math.hypot(t.x - b.position.x, t.z - b.position.z) - 6) / 40));
+      b.children[0].material.uniforms.uOp.value = 0.16 * Math.min(1, Math.max(0.15, (Math.hypot(t.x - b.position.x, t.z - b.position.z) - 6) / 40));
       b.userData.ring.scale.setScalar(1 + Math.sin(time * 3) * 0.08);
     }
     this.prompt = null;

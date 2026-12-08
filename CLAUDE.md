@@ -64,6 +64,15 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
 - Crimes the player commits go through `police.report()` (witness flow); `police.crime()` applies heat directly
   (missions, demo). Vehicle `driver` strings: `'player'`, `'idle'` (the hero you're not playing), `'npc'`, `'cop'`, `'racer'`.
 - `game.onEvent(kind, info)` feeds the phone; `onStunt` reports air/dive/flip.
+- Controllers (input.js): standard-mapping pads; `PAD_KEYS` maps some buttons to key codes (Menu→Escape, D-pad ▲→P,
+  ▼→C, LB→R, R3→H), so key-driven code works on a pad. Any text that names a control must use `input.label(action)`
+  (keyboard key or the pad family's glyph: xbox / playstation / nintendo, by position). `input.rumble()` follows
+  `fx.shake`. main.js `padMenus()` drives the title and pause menus. Xbox Edge: `navigator.gamepadInputEmulation =
+  'gamepad'`, the `tv` body class (safe-area HUD) and default quality medium.
+- main.js runs a slow frame (dt > 1/30) as two half steps; `game.update` still clamps each to 1/30.
+- Perf on the demo PC: leftover headless/swiftshader test Chromes (from any session) eat the CPU and pull the game
+  under 30 fps. Kill orphans (parent gone) before judging performance. Off-screen test windows need
+  `--disable-backgrounding-occluded-windows --disable-renderer-backgrounding` or requestAnimationFrame stops.
 
 ## Testing
 

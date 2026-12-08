@@ -106,8 +106,9 @@ export class Gadgets {
   // ── input ───────────────────────────────────────────────────────────────────────────────
   input(dt, input) {
     for (let k = 0; k < 5; k++) if (input.hit('Digit' + (k + 1))) this.select(k);
-    if (input.hit('Tab') || input.padHit(15)) this.select(this.sel + 1);
-    if (input.padHit(14)) this.select(this.sel - 1);
+    const ph = this.game.phone?.open; // the D-pad flips phone tabs while it's out
+    if (input.hit('Tab') || (!ph && input.padHit(15))) this.select(this.sel + 1);
+    if (!ph && input.padHit(14)) this.select(this.sel - 1);
     const press = input.hit('KeyG') || input.padHit(1);
     if (press) this.use();
   }
@@ -538,7 +539,7 @@ export class Gadgets {
     const id = GADGETS[this.demoK % GADGETS.length].id;
     this.demoK++;
     this.sel = GADGETS.findIndex((x) => x.id === id);
-    g.hud.banner(GADGETS[this.sel].name, `Gadget ${this.sel + 1} of 5 · press 1–5 and G when you play`);
+    g.hud.banner(GADGETS[this.sel].name, `Gadget ${this.sel + 1} of 5 · ${g.input.label('gadgetSel')} and ${g.input.label('gadget')} when you play`);
     const up = () => new THREE.Vector3(0, v.y + v.spec.roof + 0.4, 0);
     const from = () => { const p = up(); p.x = v.x; p.z = v.z; return p; };
     const aimAt = (o) => { const p = from(); const d = new THREE.Vector3(o.x - p.x, (o.y ?? 0) + 0.8 - p.y, o.z - p.z).normalize(); return { o: p, dir: d }; };

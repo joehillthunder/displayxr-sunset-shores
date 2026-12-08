@@ -113,8 +113,10 @@ export class Phone {
     const g = this.game;
     if (input) {
       if (input.hit('KeyP')) this.toggle();
-      if (this.open && input.hit('BracketRight')) this.cycle(1);
-      if (this.open && input.hit('BracketLeft')) this.cycle(-1);
+      if (this.open && (input.hit('BracketRight') || input.padHit(15))) this.cycle(1);
+      if (this.open && (input.hit('BracketLeft') || input.padHit(14))) this.cycle(-1);
+      const foot = this.el.querySelector('.ph-foot');
+      if (this.open && foot) foot.textContent = `${input.label('phone')} · close    ${input.label('phoneTabs')} · tabs`;
     }
     for (let k = this.queue.length - 1; k >= 0; k--) {
       const q = this.queue[k];
