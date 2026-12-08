@@ -20,6 +20,7 @@ import { Phone } from './phone.js';
 import { Wildlife } from './wildlife.js';
 import { Beach } from './beach.js';
 import { STATIONS } from './audio.js';
+import { Trailer } from './trailer.js';
 
 // ultra adds ambient occlusion, a wider 4K shadow map and denser streets on top of high's
 // clouds, film grade and atmospheric haze
@@ -145,6 +146,12 @@ class Player {
   update(dt, input) {
     const g = this.game;
     const v = this.vehicle;
+    if (g.trailer?.active) {
+      // the attract-loop trailer scripts the hero (boats and the Vela are driven in trailer.js)
+      const c = g.trailer.footControl();
+      if (c && !this.vehicle) this.walk(dt, c);
+      return;
+    }
     if (g.auto) {
       // demo mode: the parkour routine drives the hero while out of the car
       const c = g.parkourDemo.control(dt);
@@ -236,6 +243,7 @@ export class Game {
     this.parkourDemo = new ParkourDemo(this);
     this.wildlife = new Wildlife(this);
     this.beach = new Beach(this);
+    this.trailer = new Trailer(this);
 
     // parked cars, police cruisers at HQ, helicopters on their pads
     const S = this.city.spawns;
@@ -615,7 +623,8 @@ export class Game {
       if (input.action && !this.auto && !this.missions.tryStart()) this.tryRefuel();
     }
     this.updateFuel(dt);
-    if (this.auto) this.updateAuto(dt);
+    if (this.trailer.active) this.trailer.update(dt);
+    else if (this.auto) this.updateAuto(dt);
 
     for (const v of this.vehicles) {
       if (v.held) continue; // in a tractor beam or mid-air: the gadgets move it

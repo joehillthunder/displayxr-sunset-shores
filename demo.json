@@ -2,7 +2,7 @@
   "id": "sunset-shores",
   "title": "Sunset Shores 3D",
   "wing": "arcade",
-  "blurb": "An open-world island city: drive anything, steal a helicopter, outrun police chases with a spotlight chopper overhead, race rivals, and watch the neon skyline light up at night.",
+  "blurb": "An open-world island city with two switchable heroes: drive, fly, jet-ski off ramps, outrun witness-driven police chases, dodge marsh gators and go viral on the Shoreline feed. Plays a 3D trailer loop until you press a key.",
   "status": "live",
   "sdk": { "three": "0.161.0", "@displayxr/inline3d": "1.45.1" }
 }

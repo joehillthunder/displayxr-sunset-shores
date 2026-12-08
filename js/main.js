@@ -2,6 +2,10 @@
 //
 // URL params: ?play (skip the title), ?auto (demo / attract mode), ?time=0..24, ?freeze (stop the
 // clock), ?heat=0..5, ?quality=ultra|high|medium|low, ?mono (force 2D), ?depth=0..2, ?seed=n
+//
+// The attract-loop trailer (trailer.js) plays on the title screen until any key, click, tap or
+// pad button; after 90 s with no input it comes back. ?trailer=0 shows the plain title menu
+// instead, ?record saves one loop as a .webm (best with ?mono).
 
 import { Stage } from './stage.js';
 import { Game } from './game.js';
@@ -31,19 +35,64 @@ const opts = {
 
 let game = null;
 let started = false;
+const trailerOn = P.get('trailer') !== '0' && !P.has('play') && !P.has('auto');
+const IDLE_MS = 90000;
+let lastInput = performance.now();
 
 function boot() {
   game = new Game(stage, audio, input, opts);
-  window.shores = { game, stage, audio };
+  window.shores = { game, stage, audio, attract: { start: () => startTrailer(), exit: () => exitTrailer() } };
   game.paused = !(P.has('play') || P.has('auto'));
   game.onPause = () => togglePause();
   const TIMES = [[18.2, 'Golden hour'], [21.5, 'Night'], [12, 'Midday'], [6.6, 'Sunrise']];
   let ti = 0;
   game.cycleTime = () => { ti = (ti + 1) % TIMES.length; game.sky.setHour(TIMES[ti][0]); game.hud.toast('🕑 ' + TIMES[ti][1]); };
-  stage.onTick = (dt) => game.update(dt);
+  stage.onTick = (dt) => {
+    game.update(dt);
+    if (input.padHits?.size) { lastInput = performance.now(); if (game.trailer.active) exitTrailer(); }
+  };
   if (P.has('depth')) stage.setDepth(parseFloat(P.get('depth')));
   if (P.has('play') || P.has('auto')) begin();
+  else if (trailerOn) startTrailer();
 }
+
+// ── the attract loop ────────────────────────────────────────────────────────────────────────
+let recorded = false;
+function startTrailer() {
+  started = false;
+  $('title').classList.add('hidden');
+  $('pause').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  document.body.classList.remove('demo');
+  // sound only once someone has interacted with the page (browser autoplay rules)
+  if (navigator.userActivation?.hasBeenActive) audio.start();
+  game.paused = false;
+  try { game.trailer.start(); } catch (e) {
+    // fall back to the plain title menu
+    console.error('[trailer]', e);
+    game.trailer.active = false; document.body.classList.remove('trailer'); $('trailer').classList.add('hidden');
+    $('title').classList.remove('hidden'); game.paused = true; game.auto = false;
+    return;
+  }
+  if (P.has('record') && !recorded) { recorded = true; game.trailer.record(); }
+}
+
+function exitTrailer() {
+  if (!game.trailer.active) return;
+  game.trailer.stop();
+  input.hits.clear();
+  begin(false);
+  game.hud.toast('WASD drive · F get out · X switch hero · P phone · Esc menu');
+}
+
+addEventListener('keydown', () => { lastInput = performance.now(); }, true);
+addEventListener('pointerdown', () => { lastInput = performance.now(); if (game?.trailer.active) exitTrailer(); }, true);
+addEventListener('wheel', () => { lastInput = performance.now(); }, true);
+addEventListener('pointermove', (e) => { if (e.buttons) lastInput = performance.now(); }, true);
+setInterval(() => {
+  if (!trailerOn || !game || game.trailer.active || !started || game.auto) return;
+  if (performance.now() - lastInput > IDLE_MS) startTrailer();
+}, 1000);
 
 function begin(auto = opts.auto) {
   if (started) return;
@@ -77,6 +126,7 @@ $('btn-3d').onclick = async () => {
   if (!ok) game.hud.toast('3D needs the DisplayXR browser and a 3D display');
 };
 addEventListener('keydown', (e) => {
+  if (game?.trailer.active) { e.preventDefault(); exitTrailer(); return; }
   if (!started && (e.code === 'Enter' || e.code === 'Space')) begin(false);
   if (started && game?.auto && e.code !== 'Escape') { game.auto = false; document.body.classList.remove('demo'); if (game.player.vehicle) game.player.vehicle.driverAI = null; game.hud.toast('Demo off: you have the wheel'); }
 });

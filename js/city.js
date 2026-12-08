@@ -877,9 +877,11 @@ export class City {
     const umb = [0xff5a5f, 0x3ec1d3, 0xffd166, 0xffffff, 0x06d6a0];
     for (let k = 0; k < 60; k++) {
       const x = EDGE + 12 + r() * 14, z = -280 + r() * 560;
-      if (Math.abs(z) < 12) continue;
+      const col = r.pick(umb);
+      // keep the pier approach and the volleyball court clear
+      if (Math.abs(z) < 12 || (Math.abs(x - COURT.x) < 10.5 && Math.abs(z - COURT.z) < 7)) continue;
       this.boxes.push({ x, y: this.groundAt(x, z), z, w: 0.08, h: 2.3, d: 0.08, color: 0xeeeeee, kind: 'pole' });
-      this.boxes.push({ x, y: this.groundAt(x, z) + 2.2, z, w: 2.6, h: 0.25, d: 2.6, color: r.pick(umb), kind: 'umbrella' });
+      this.boxes.push({ x, y: this.groundAt(x, z) + 2.2, z, w: 2.6, h: 0.25, d: 2.6, color: col, kind: 'umbrella' });
     }
     // lifeguard towers
     for (const z of [-200, -80, 90, 210]) {

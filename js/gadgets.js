@@ -24,7 +24,7 @@ export const GADGETS = [
 ];
 
 const NEON = [0xff3ea5, 0x36f1ff, 0xffe14d, 0x7cff6b, 0xb46bff, 0xff7a2f];
-const SHELLS = [[5, 1.2, 2], [1.2, 4, 5], [5, 4, 0.8], [1, 5, 1.5], [4, 1, 5], [5, 2.2, 0.5], [4.5, 4.5, 4.5]];
+export const SHELLS = [[5, 1.2, 2], [1.2, 4, 5], [5, 4, 0.8], [1, 5, 1.5], [4, 1, 5], [5, 2.2, 0.5], [4.5, 4.5, 4.5]];
 
 function splatTexture() {
   const c = document.createElement('canvas');
@@ -594,7 +594,7 @@ export class Gadgets {
     const g = this.game;
     this.cool -= dt;
     if (!g.auto && !g.busy && input) this.input(dt, input);
-    if (g.auto) this.demo(dt);
+    if (g.auto && !g.trailer?.active) this.demo(dt);
     this.updateHeld(dt);
     this.updateFlying(dt);
     this.updateShots(dt);

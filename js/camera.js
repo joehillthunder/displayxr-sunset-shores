@@ -72,6 +72,7 @@ export class ChaseCam {
     }
 
     if (this.sw) return this.switchShot(dt, game);
+    if (game.trailer?.active) return game.trailer.camera(dt, this);
     if (game.auto) return this.cinematic(dt, game, t, ent);
 
     // where to sit

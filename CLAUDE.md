@@ -18,17 +18,22 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
 
 | File | Role |
 |---|---|
-| `js/main.js` | Boot, title, pause menu, URL params |
-| `js/game.js` | `Game` (frame loop, traffic, car-car collisions, crashes, explosions, arrest/wreck, demo mode) and `Player` (on foot, enter/exit, carjack) |
+| `js/main.js` | Boot, title / attract trailer hand-off (any input plays, 90 s idle returns), pause menu, URL params |
+| `js/game.js` | `Game` (frame loop, traffic, car-car collisions, crashes, explosions, arrest/wreck, fuel, Spray Shack, hero switch, demo mode) and `Player` (on foot, enter/exit, carjack); `HEROES` (Kai, Rio) |
+| `js/trailer.js` | The attract-loop trailer: a shot list (`setup`/`tick`/`cam`) that scripts heroes, props and camera; `?record` webm |
+| `js/boats.js` | `BOATS` (speedboat, jet ski, fan-boat), `Boat` planing physics, ramps, running aground, `swell()` |
+| `js/phone.js` | Shoreline feed (event templates, snapshots, likes), Map and Contacts tabs, the slide-in post card |
+| `js/wildlife.js` | Instanced gators (bask/slide/swim, chomp), flamingos, pelicans, gulls, beach drones; counts per tier |
+| `js/beach.js` | Volleyball net and ball physics, rally counter |
 | `js/city.js` | Island layout (8×8 grid, `ROADS`), block kinds, buildings (one InstancedMesh, window shader), beach, pier + wheel, lamps, palms, sea, `Solids` collision, `route()` BFS |
 | `js/sky.js` | `Daylight`: Sky shader, clouds, moon, PMREM env, atmospheric fog patch, sun/moon shadow light following the player, night dome + stars, `night` factor |
 | `js/vehicles.js` | `CARS` specs, extruded car models, `Car` arcade physics (world-frame velocity, grip → drifts), `Heli` |
 | `js/ai.js` | `steerTo`, `TrafficDriver` (right-hand lanes, random turns), `PoliceDriver`, `RacerDriver` |
-| `js/police.js` | Heat 0–5, spawn/despawn cruisers, police heli + searchlight, line-of-sight search timer, arrest meter |
+| `js/police.js` | Heat 0–5, witnesses (`report()` → peds phone it in), suspect description, spawn/despawn cruisers, police heli + searchlight, line-of-sight search timer, arrest meter |
 | `js/people.js` | Jointed `Person` (lathed torso/pelvis, tapered limbs, painted canvas faces, 8 hairstyles, layered clothes, gait), `Pedestrians` (sidewalk loops, flee, knocked down then get up) |
 | `js/parkour.js` | On-foot movement: jog/sprint, double jump + flip, car-hood roll, wall climb + mantle (any `Solids` box, roofs are floors), landing roll; `ParkourDemo` = the scripted parkour break in `?auto` |
 | `js/gadgets.js` | 5 gadgets (fireworks, paint, gravity gun, shock pulse, meteor flare), keys 1–5/Tab + G; demo-mode showcase every 11 s |
-| `js/missions.js` | Marker beams; race, parcel, sky tour, getaway |
+| `js/missions.js` | Marker beams; race, parcel, sky tour, getaway, Wave Runner, Tide Run (duo), High Dive |
 | `js/fx.js` | Point-sprite pools (sparks, smoke, fire, explosion), skid marks, explosion light |
 | `js/camera.js` | Chase camera (sets `stage.focusDist`), cinematic shots for `?auto` |
 | `js/hud.js` | Heat badges, money, speed, toasts, banners, rotating minimap |
@@ -51,6 +56,14 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
   a pose and spins about the hips. Demo mode takes a parkour break every ~75 s (first at ~38 s); every phase has a timeout.
 - Held/thrown cars set `v.held`: the game loop and car-car collisions skip them, gadgets.js moves them.
 - Demo mode (`game.auto`): police tail instead of ramming, no arrests, crimes ignored except `Demo…`.
+- The trailer runs with `game.auto` set plus `game.trailer.active`, which routes `Player.update` (foot controls),
+  `ChaseCam.update` (shot cameras) and skips `updateAuto` and the gadget showcase. Every shot is a cut, so setups
+  teleport freely; `Trailer.stop()` puts Kai back in his Vela at the start and Rio on the jetty.
+- Water: the sea is solid `bound:true` boxes for cars; persons and boats skip bounds. `city.waterAt(x, z, depth)`
+  gives the water level or null; boats ride `swell()`. Swimming starts below `SWIM_D` (parkour.js).
+- Crimes the player commits go through `police.report()` (witness flow); `police.crime()` applies heat directly
+  (missions, demo). Vehicle `driver` strings: `'player'`, `'idle'` (the hero you're not playing), `'npc'`, `'cop'`, `'racer'`.
+- `game.onEvent(kind, info)` feeds the phone; `onStunt` reports air/dive/flip.
 
 ## Testing
 
@@ -66,3 +79,6 @@ headless Chrome over CDP. Software GL (swiftshader) only renders a few fps, so t
 - Parkour: `?auto&freeze&time=15`, set `parkourDemo.wait = 0.1`, step `g.update(1/30)` and log `parkourDemo.s.phase` /
   `player.parkour.act`: stop → backoff → turn → vault → flip → toWall → climb → roof → leap (roll) → return, in ~25 s.
 - Race: put the car at the pink marker (276.5, −152), `missions.tryStart()`, rivals' `driverAI.cp` rises.
+- Trailer: load with no params (or `?trailer`), step `simulate()` through `trailer.shots` (jump with `trailer.i = k - 1;
+  trailer.next()`); the jet ski should leave the ramp at ~3.3 s of its shot, the taxi splash down at ~6 s of `gravity`.
+  `shores.attract.exit()` / `.start()` drive the hand-off.

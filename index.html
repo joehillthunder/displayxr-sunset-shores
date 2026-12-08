@@ -36,6 +36,31 @@
   kbd { background: rgba(255,255,255,.15); border-radius: 4px; padding: 1px 6px; font: 600 12px Consolas, monospace; }
   #loading { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 30; opacity: .8; }
 
+  /* attract-loop trailer */
+  body.trailer #hud > :not(#post) { display: none !important; }
+  body.trailer #post { top: 16vh; }
+  #trailer { position: fixed; inset: 0; z-index: 18; pointer-events: none; overflow: hidden; }
+  #trailer .bar { position: absolute; left: 0; right: 0; height: 7vh; background: #000; }
+  #trailer .bar.t { top: 0; } #trailer .bar.b { bottom: 0; }
+  .tr-cap { position: absolute; left: 6vw; bottom: 15vh; opacity: 0; transform: translateX(-60px) skewX(-8deg); }
+  .tr-cap.show { animation: capIn 5.6s cubic-bezier(.2,.9,.2,1) forwards; }
+  .tr-cap b { display: block; font: italic 900 min(8vw, 96px) 'Segoe UI', sans-serif; letter-spacing: .02em; line-height: 1;
+    background: linear-gradient(180deg, #fff 30%, #ffd23f 60%, #ff3ea5); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 4px 0 rgba(0,0,0,.65)) drop-shadow(0 0 22px rgba(255,62,165,.55)); }
+  .tr-cap span { display: inline-block; margin-top: 10px; font: 700 min(2.2vw, 22px) 'Segoe UI', sans-serif; letter-spacing: .12em; text-transform: uppercase;
+    background: rgba(0,0,0,.55); border-left: 4px solid var(--cyan); padding: 6px 14px; }
+  @keyframes capIn { 0% { opacity: 0; transform: translateX(-60px) skewX(-8deg); } 8% { opacity: 1; transform: translateX(0) skewX(-8deg); }
+    85% { opacity: 1; transform: translateX(12px) skewX(-8deg); } 100% { opacity: 0; transform: translateX(40px) skewX(-8deg); } }
+  .tr-card { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .8s; }
+  .tr-card.show { opacity: 1; }
+  .tr-card.slam .logo { animation: slam .55s cubic-bezier(.3,1.6,.5,1) both; }
+  .tr-card.slam::after { content: ''; position: absolute; inset: 0; background: #fff; animation: flash .5s ease-out forwards; }
+  @keyframes slam { 0% { transform: scale(3.2) rotate(-6deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: scale(1) rotate(0); } }
+  @keyframes flash { 0% { opacity: .0; } 15% { opacity: .55; } 100% { opacity: 0; } }
+  .tr-press { position: absolute; left: 0; right: 0; bottom: 1.6vh; text-align: center; font: 800 min(2.4vw, 22px) 'Segoe UI', sans-serif;
+    letter-spacing: .35em; color: #fff; text-shadow: 0 0 12px var(--pink); animation: blink 1.6s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+
   /* HUD */
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
   #minimap { position: absolute; left: 24px; bottom: 24px; width: 220px; height: 220px; border-radius: 50%;
@@ -183,6 +208,12 @@
   </div>
 </div>
 <div id="loading">Building the city…</div>
+<div id="trailer" class="hidden">
+  <div class="bar t"></div><div class="bar b"></div>
+  <div class="tr-card"><div class="logo"><div class="a">Sunset Shores</div><div class="sun"></div><div class="b">3D</div></div></div>
+  <div class="tr-cap"></div>
+  <div class="tr-press">PRESS ANY KEY · TAP TO PLAY</div>
+</div>
 
 <div id="hud" class="hidden">
   <canvas id="minimap" width="440" height="440"></canvas>
