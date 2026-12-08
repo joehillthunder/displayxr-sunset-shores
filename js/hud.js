@@ -4,6 +4,7 @@
 
 import { ROADS, HALF_ROAD, EDGE, SHORE_X, PIER, N, blockKind, JETTY, MARSH, marshR, RAMPS } from './city.js';
 import { fmt, clamp } from './util.js';
+import { portrait } from './people.js';
 
 const X0 = -330, Z0 = -330, MW = 840, MH = 660;
 
@@ -21,6 +22,18 @@ export class HUD {
     this.moneyShown = game.money;
     this.paintCity();
     this.lastHeat = -1;
+    // hero chips: a portrait per hero, the one you play ringed in their colour
+    this.heroEl = $('heroes');
+    this.heroChips = game.players.map((p) => {
+      const d = document.createElement('div');
+      d.className = 'hero';
+      d.style.setProperty('--c', p.color);
+      d.append(portrait(p.hero.look, 96));
+      const n = document.createElement('span'); n.textContent = p.name; d.append(n);
+      this.heroEl.append(d);
+      return d;
+    });
+    const k = document.createElement('div'); k.className = 'hint'; k.textContent = 'X · switch'; this.heroEl.append(k);
   }
 
   paintCity() {
@@ -99,6 +112,12 @@ export class HUD {
         E.heat.appendChild(s);
       }
     }
+    // hero chips
+    if (this.activeHero !== g.player) {
+      this.activeHero = g.player;
+      g.players.forEach((p, i) => this.heroChips[i].classList.toggle('on', p === g.player));
+    }
+    g.players.forEach((p, i) => this.heroChips[i].classList.toggle('wanted', p !== g.player && p.heat > 0));
     // money counts up
     this.moneyShown += (g.money - this.moneyShown) * Math.min(1, dt * 6);
     E.money.textContent = '$' + fmt(Math.round(this.moneyShown));
@@ -175,6 +194,7 @@ export class HUD {
     if (!g.missions.active) for (const m of g.missions.list) dot(m.at.x, m.at.z, '#' + m.color.toString(16).padStart(6, '0'), 5);
     for (const l of g.city.landmarks) if (l.icon === 'heli' || l.icon === 'boat' || l.icon === 'marsh') dot(l.x, l.z, l.icon === 'heli' ? '#9ad9ea' : l.icon === 'boat' ? '#4dd8ff' : '#9be36b', 4);
     if (this.waypoint) dot(this.waypoint.x, this.waypoint.z, '#ffe14d', 6);
+    for (const h of g.players) if (h !== g.player) { const ht = h.target(); dot(ht.x, ht.z, h.color, 5); }
     for (const c of g.police.cars) dot(c.x, c.z, blink ? '#ff3b3b' : '#3b7bff', 3.5, false);
     if (g.police.heli) dot(g.police.heli.x, g.police.heli.z, blink ? '#3b7bff' : '#ff3b3b', 4.5, false);
     if (g.missions.active?.rivals) for (const r of g.missions.active.rivals) dot(r.x, r.z, '#ff8fd0', 3, false);

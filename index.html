@@ -81,6 +81,15 @@
   #overlay.show { opacity: 1; }
   #overlay .t { font: italic 900 110px 'Segoe UI', sans-serif; text-shadow: 0 6px 0 #000, 0 0 40px currentColor; }
   #overlay .s { font-size: 22px; margin-top: 8px; }
+  #heroes { position: absolute; left: 258px; bottom: 26px; display: flex; gap: 10px; align-items: flex-end; }
+  .hero { display: flex; flex-direction: column; align-items: center; gap: 2px; opacity: .55; transition: opacity .3s, transform .3s; }
+  .hero canvas { width: 46px; height: 46px; border-radius: 50%; border: 3px solid rgba(255,255,255,.5); box-shadow: 0 3px 10px rgba(0,0,0,.6); }
+  .hero span { font: 700 12px 'Segoe UI'; letter-spacing: .12em; text-transform: uppercase; text-shadow: 0 1px 4px #000; }
+  .hero.on { opacity: 1; transform: scale(1.18); transform-origin: bottom center; }
+  .hero.on canvas { border-color: var(--c); box-shadow: 0 0 16px var(--c); }
+  .hero.wanted canvas { border-color: #ff3b3b; }
+  #heroes .hint { font: 600 11px 'Segoe UI'; opacity: .7; margin: 0 0 6px 4px; text-shadow: 0 1px 4px #000; }
+  #banner.hero .t { color: #fff; text-shadow: 0 4px 0 #000, 0 0 30px var(--cyan); }
   #mode { position: absolute; right: 26px; top: 112px; font: 700 12px 'Segoe UI'; letter-spacing: .2em; opacity: .6; }
   body.demo #hud #prompt, body.demo #hud #objective { display: none !important; }
   #demo-tag { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); font: 700 15px 'Segoe UI'; letter-spacing: .3em;
@@ -139,6 +148,7 @@
   <div id="topright"><div id="money">$0</div><div id="heat"></div></div>
   <div id="mode"></div>
   <div id="gadget"></div>
+  <div id="heroes"></div>
   <div id="vehbox"><div id="speed"></div><div id="veh"></div><div id="health"><div id="health-fill"></div></div></div>
   <div id="objective" style="display:none"></div>
   <div id="toasts"></div>

@@ -26,16 +26,40 @@ const QUALITY = {
   low: { shadow: 0, span: 70, bloom: false, ao: false, grade: false, clouds: false, eye: 1600, traffic: 12 },
 };
 
+// ── heroes ──────────────────────────────────────────────────────────────────────────────────
+// Two original heroes; X switches between them. Kai starts on Shoreline Boulevard in a Vela GT,
+// Rio down at the marina with the jet skis.
+export const HEROES = [
+  { name: 'Kai', color: '#36f1ff', look: { build: 'm', skin: 0xc68642, hair: 0x1a1110, eye: '#2a1a10', hairStyle: 'short', topType: 'jacket', top: 0x1f8a8a, inner: 0xffffff, bottomType: 'jeans', bottom: 0x22283a, shoes: 0xffffff, h: 1.02, stubble: true } },
+  { name: 'Rio', color: '#ff4f8b', look: { build: 'f', skin: 0x8d5524, hair: 0x2b1a12, eye: '#3b2414', hairStyle: 'ponytail', topType: 'tank', top: 0xff4f8b, inner: 0xffffff, bottomType: 'shorts', bottom: 0xf2efe6, shoes: 0xffd166, h: 0.99, shades: true, lips: '#b5465a' } },
+];
+
 // ── player ──────────────────────────────────────────────────────────────────────────────────
 class Player {
-  constructor(game) {
+  constructor(game, hero = HEROES[0]) {
     this.game = game;
-    // our hero: an original look (teal bomber, white tee, dark jeans)
-    this.person = new Person({ build: 'm', skin: 0xc68642, hair: 0x1a1110, eye: '#2a1a10', hairStyle: 'short', topType: 'jacket', top: 0x1f8a8a, inner: 0xffffff, bottomType: 'jeans', bottom: 0x22283a, shoes: 0xffffff, h: 1.02, stubble: true });
+    this.hero = hero;
+    this.name = hero.name;
+    this.color = hero.color;
+    this.person = new Person(hero.look);
     this.mode = 'foot';
     this.vehicle = null;
+    this.heat = 0; // heat this hero carries while the other one is played
     this.parkour = new Parkour(game, this.person);
     game.scene.add(this.person.group);
+  }
+
+  get active() { return this.game.player === this; }
+
+  /** The hero you're not playing: stands, falls and swims under gravity, or waits in a vehicle. */
+  idle(dt) {
+    const p = this.person;
+    if (!this.vehicle) {
+      if (p.down > 0) this.walk(dt, { x: 0, y: 0, sprint: false, jump: false });
+      else this.parkour.step(dt, { x: 0, y: 0, sprint: false, jump: false }, 0);
+      p.animate(dt);
+    } else if (this.vehicle.kind === 'boat') p.animate(dt);
+    p.sync();
   }
 
   target() {
@@ -65,7 +89,7 @@ class Player {
     } else if (v.kind === 'car' && v.spec.police) g.police.crime('Stole a police car', 2);
     else if (v.kind === 'heli' && v.police) g.police.crime('Stole a police helicopter', 2);
     this.parkour.reset();
-    v.driver = 'player';
+    v.driver = this.active ? 'player' : 'idle';
     v.driverAI = null;
     v.siren = false;
     v.parked = false;
@@ -188,7 +212,8 @@ export class Game {
     if (opts.freezeTime) this.sky.speed = 0;
     this.fx = new FX(this.scene, { quality: this.quality });
     this.camera = new ChaseCam(stage.cam);
-    this.player = new Player(this);
+    this.players = HEROES.map((h) => new Player(this, h));
+    this.player = this.players[0];
     this.peds = new Pedestrians(this);
     this.police = new Police(this);
     this.hud = new HUD(this);
@@ -211,6 +236,10 @@ export class Game {
     this.camera.yaw = start.yaw;
     this.camera.pos.set(start.x, 4, start.z - 9);
     this.spawnPoint = { x: ROADS[7] + 12, z: -100 };
+    // Rio waits on the marina jetty
+    const rio = this.players[1].person;
+    rio.x = 336; rio.z = 38; rio.y = this.city.groundAt(336, 38); rio.yaw = Math.PI / 2;
+    rio.sync();
 
     if (this.auto) this.startAuto();
     if (opts.heat) this.police.crime('Test heat', opts.heat);
@@ -219,7 +248,7 @@ export class Game {
   addVehicle(v) { this.vehicles.push(v); this.scene.add(v.group); }
 
   removeVehicle(v) {
-    if (v === this.player.vehicle) return;
+    if (this.players.some((p) => p.vehicle === v)) return;
     const i = this.vehicles.indexOf(v);
     if (i >= 0) this.vehicles.splice(i, 1);
     this.scene.remove(v.group);
@@ -235,7 +264,7 @@ export class Game {
     const p = this.player.person;
     let best = null, bd = 1e9;
     for (const v of this.vehicles) {
-      if (v.dead || v.health <= 0) continue;
+      if (v.dead || v.health <= 0 || v.driver === 'idle') continue;
       const d = Math.hypot(v.x - p.x, v.z - p.z) - (v.kind === 'heli' ? 3.5 : v.spec.L / 2);
       if (Math.abs(v.y - p.y) > 2.5) continue;
       if (d < 1.8 && d < bd) { bd = d; best = v; }
@@ -309,6 +338,7 @@ export class Game {
       this.player.person.down = 3;
       this.wrecked();
     }
+    for (const h of this.players) if (h !== this.player && h.vehicle === v) { h.exit(); h.person.down = 3; }
     if (v.driver === 'cop') this.police.crime('Destroyed a police vehicle', Math.min(5, this.police.heat + 1));
     v.driver = null;
     setTimeout(() => this.removeVehicle(v), 25000);
@@ -355,6 +385,40 @@ export class Game {
     this.camera.snap = true;
     this.police.reset();
     if (this.auto) this.startAuto();
+  }
+
+  // ── hero switch ─────────────────────────────────────────────────────────────────────────
+  /**
+   * Hand control to the other hero. The camera lifts straight up off the one you leave, pans
+   * across the island high overhead and drops onto the other (camera.js `sw`). The hero you leave
+   * keeps their own heat: the police lose track of you, but it's waiting when you switch back.
+   */
+  switchHero(force = false) {
+    if (this.camera.sw || (this.busy && !force)) return false;
+    if (this.missions.active && !this.missions.active.allowSwitch && !force) { this.hud.toast('Finish the mission first', 'warn'); return false; }
+    const from = this.player, to = this.players.find((p) => p !== from);
+    const fv = from.vehicle;
+    if (fv) {
+      fv.driver = 'idle';
+      if (fv.kind === 'heli') Object.assign(fv.ctl, { fwd: 0, strafe: 0, turn: 0, lift: 0 });
+      else Object.assign(fv.ctl, { throttle: 0, steer: 0, handbrake: fv.kind === 'car' });
+      fv.driverAI = null;
+    } else from.person.vx = from.person.vz = 0;
+    if (!this.auto) {
+      from.heat = this.police.heat;
+      if (this.police.heat) this.police.clear();
+    }
+    const fromT = { ...from.target() };
+    this.player = to;
+    if (to.vehicle) to.vehicle.driver = 'player';
+    this.camera.startSwitch(fromT, this);
+    this.hud.banner(to.name, to.vehicle ? (to.vehicle.kind === 'heli' ? 'At the controls' : 'Behind the wheel') : 'On foot', 'hero');
+    this.audio?.sweep(240, 1400, 1.1, 'sine', 0.06);
+    if (to.heat && !this.auto) this.pendingHeat = { t: 1.8, level: to.heat, name: to.name };
+    else this.pendingHeat = null;
+    to.heat = 0;
+    this.onEvent?.('switch', { to: to.name });
+    return true;
   }
 
   // ── demo mode ───────────────────────────────────────────────────────────────────────────
@@ -455,7 +519,9 @@ export class Game {
     // glints and chrome flare, after dark the neon, lamps and lit windows do
     this.stage.post.threshold = 1.25 / this.stage.renderer.toneMappingExposure;
 
-    if (!this.busy) {
+    if (input.hit('KeyX') || input.padHit(8)) this.switchHero();
+    if (this.pendingHeat && (this.pendingHeat.t -= dt) <= 0) { this.police.crime(`${this.pendingHeat.name} is still wanted`, this.pendingHeat.level); this.pendingHeat = null; }
+    if (!this.busy && !this.camera.sw) {
       this.player.update(dt, input);
       if (input.action && !this.auto) this.missions.tryStart();
     }
@@ -476,6 +542,7 @@ export class Game {
     this.gadgets.update(dt, this.busy ? null : input);
     if (!this.player.vehicle || this.player.vehicle.kind === 'boat') this.player.person.animate(dt);
     this.player.person.sync();
+    for (const h of this.players) if (h !== this.player) h.idle(dt);
     this.vehicleFX(dt);
     this.fx.update(dt);
     this.fx.setScale(this.stage.canvas.height, this.stage.cam.fov);

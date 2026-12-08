@@ -972,8 +972,8 @@ export class City {
     this.addBoard('SHORELINE MARINA · BOATS & JET SKIS', '#0b4f6c', '#ffffff', J.x0 + 6, J.y + 2.6, J.z1 + 0.05, 0, 12, 1.4);
     this.boxes.push({ x: J.x0 + 6, y: J.y, z: J.z1, w: 0.2, h: 3.3, d: 0.2, color: 0xffffff, kind: 'pole' });
     for (const [type, x, z, yaw] of [
-      ['speedboat', 344, J.z1 + 3.4, Math.PI / 2], ['speedboat', 354, J.z1 + 3.4, Math.PI / 2], ['speedboat', 364, J.z1 + 3.4, Math.PI / 2],
-      ['jetski', 346, J.z0 - 2.2, Math.PI / 2], ['jetski', 352, J.z0 - 2.2, Math.PI / 2], ['jetski', 358, J.z0 - 2.2, Math.PI / 2],
+      ['speedboat', 344, J.z1 + 2.1, Math.PI / 2], ['speedboat', 354, J.z1 + 2.1, Math.PI / 2], ['speedboat', 364, J.z1 + 2.1, Math.PI / 2],
+      ['jetski', 346, J.z0 - 1.3, Math.PI / 2], ['jetski', 352, J.z0 - 1.3, Math.PI / 2], ['jetski', 358, J.z0 - 1.3, Math.PI / 2],
     ]) this.spawns.boats.push({ type, x, z, yaw });
     this.landmarks.push({ name: 'Shoreline Marina', x: (J.x0 + J.x1) / 2 + 10, z: J.z1, icon: 'boat' });
   }

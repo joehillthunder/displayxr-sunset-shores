@@ -91,6 +91,20 @@ function faceMat(look) {
   return m;
 }
 
+/** A round portrait for the HUD, cut from the same painted face the 3D head wears. */
+export function portrait(look, size = 96) {
+  const src = faceMat(look).map.image;
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.beginPath(); g.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2); g.clip();
+  g.fillStyle = '#' + new THREE.Color(look.hair).getHexString(); g.fillRect(0, 0, size, size);
+  // the face sits at (128, 118) in the 512 × 256 head texture
+  g.drawImage(src, 128 - 62, 118 - 70, 124, 150, size * 0.08, size * 0.12, size * 0.84, size * 1.0);
+  g.fillStyle = '#' + new THREE.Color(look.hair).getHexString();
+  g.beginPath(); g.ellipse(size / 2, size * 0.1, size * 0.48, size * 0.22, 0, 0, Math.PI * 2); g.fill();
+  return c;
+}
+
 // ── geometry ────────────────────────────────────────────────────────────────────────────────
 const G = {};
 /** A tapered limb hanging down from its joint: radius r0 at the top, r1 at the bottom, round ends. */

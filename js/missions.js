@@ -5,9 +5,12 @@
 //  Sky Tour         – fly a helicopter through rings over downtown and the pier
 //  Clean Getaway    – start with heat 3 and lose the police before time runs out
 //  Wave Runner      – a boat or jet ski through rings off the beach; ramp jumps add time
+//  Tide Run         – a duo job: one hero drives a hot crate to the marina, then you switch and
+//                     the other runs it out to a yacht by boat
 
 import * as THREE from 'three';
 import { Car } from './vehicles.js';
+import { buildBoatModel, swell } from './boats.js';
 import { RacerDriver } from './ai.js';
 import { nodePos, PIER, SEA_Y } from './city.js';
 
@@ -36,6 +39,7 @@ export const MISSIONS = [
   { id: 'parcel', name: 'Hot Parcel', blurb: 'Deliver a hot package across town in 90 s. The police will be on you.', color: 0xffb000, at: { x: -40 + 3.5, z: 160 }, needs: 'car', reward: 1800 },
   { id: 'sky', name: 'Sky Tour', blurb: 'Fly a helicopter through 10 rings in 120 s.', color: 0x36f1ff, at: { x: 160, z: 228 }, needs: 'heli', reward: 2000 },
   { id: 'wave', name: 'Wave Runner', blurb: 'Boat or jet ski through 8 rings off the beach in 100 s. Ramp jumps add 5 s.', color: 0x00e5a0, at: { x: 380, z: 38 }, needs: 'boat', reward: 2200 },
+  { id: 'tide', name: 'Tide Run', blurb: 'Drive the hot crate to the marina, switch heroes (X), then run it out to the yacht by boat.', color: 0xff4f8b, at: { x: 120 + 3.5, z: 70 }, needs: 'car', reward: 3500 },
   { id: 'getaway', name: 'Clean Getaway', blurb: 'You start with 3 heat. Lose the police within 120 s.', color: 0x7cff6b, at: { x: -120 - 3.5, z: -160 }, needs: 'car', reward: 2200 },
 ];
 
@@ -269,6 +273,65 @@ export class Missions {
       }
     };
     A.cleanup = () => { g.hud.objective(''); this.gate.scale.setScalar(1); };
+  }
+
+  tide(def) {
+    const g = this.game;
+    const first = g.player, second = g.players.find((p) => p !== first);
+    const drop = { x: 316, z: 28 }, crateAt = { x: 326, z: 38 }, yachtAt = { x: 560, z: -150 };
+    // the crate: a wooden box with a glowing band, and the yacht waiting offshore
+    const crate = new THREE.Group();
+    const wood = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.6), new THREE.MeshStandardMaterial({ color: 0x9a6b3a, roughness: 0.8 }));
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.08, 0.62), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff4f8b).multiplyScalar(3), toneMapped: false }));
+    wood.castShadow = true;
+    crate.add(wood, band);
+    crate.visible = false;
+    const yacht = buildBoatModel('speedboat', 0x1b1d22).group;
+    yacht.scale.setScalar(2.6);
+    yacht.position.set(yachtAt.x, SEA_Y, yachtAt.z);
+    yacht.rotation.y = 1.1;
+    g.scene.add(crate, yacht);
+    g.police.crime('Tide Run: they know about the crate', 2);
+    const A = (this.active = { def, time: 220, stage: 1 });
+    this.showCP(drop);
+    A.update = () => {
+      const t = g.player.target();
+      yacht.position.y = SEA_Y + swell(yachtAt.x, yachtAt.z, g.time) * 0.5;
+      if (A.stage === 1) {
+        g.hud.objective(`${first.name}: get the crate to the marina · ${Math.ceil(A.time)} s`);
+        if (Math.hypot(t.x - drop.x, t.z - drop.z) < 10) {
+          A.stage = 2; A.allowSwitch = true;
+          crate.visible = true;
+          crate.position.set(crateAt.x, g.city.groundAt(crateAt.x, crateAt.z) + 0.3, crateAt.z);
+          this.showCP(crateAt);
+          g.hud.banner('Hand-off', `Switch to ${second.name} (X) to take it out by sea`);
+          g.audio?.checkpoint();
+          A.time = Math.max(A.time, 160);
+        }
+      } else if (A.stage === 2) {
+        g.hud.objective(g.player === first ? `Switch to ${second.name} (X)` : `${second.name}: grab the crate on the jetty · ${Math.ceil(A.time)} s`);
+        crate.rotation.y = g.time;
+        const p = g.player.person;
+        if (g.player === second && g.player.mode === 'foot' && Math.hypot(p.x - crateAt.x, p.z - crateAt.z) < 2.5) {
+          A.stage = 3;
+          this.showCP({ ...yachtAt, y: SEA_Y });
+          g.hud.banner('Got it', 'Take a boat or a jet ski out to the yacht');
+          g.audio?.checkpoint();
+        }
+      } else {
+        g.hud.objective(`${second.name}: run the crate out to the yacht · ${Math.ceil(A.time)} s`);
+        const h = second, v = h.vehicle;
+        if (v) crate.position.set(v.x - v.fwdX * 0.9, v.y + 1.1, v.z - v.fwdZ * 0.9);
+        else crate.position.set(h.person.x, h.person.y + 2.05, h.person.z);
+        crate.rotation.y = (v || h.person).yaw;
+        if (g.player === second && g.player.mode === 'boat' && Math.hypot(t.x - yachtAt.x, t.z - yachtAt.z) < 16) this.finish('The crate is aboard', def.reward + Math.round(A.time) * 10);
+      }
+    };
+    A.cleanup = () => {
+      g.hud.objective('');
+      g.scene.remove(crate);
+      setTimeout(() => g.scene.remove(yacht), 6000);
+    };
   }
 
   getaway(def) {

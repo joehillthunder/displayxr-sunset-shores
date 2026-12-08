@@ -26,6 +26,38 @@ export class ChaseCam {
 
   cycle() { this.mode = (this.mode + 1) % 3; }
 
+  /**
+   * The hero switch: straight up off the hero you leave, a sweep across the island 70 m up,
+   * then a dive onto the other hero. High overhead, the whole city sits behind the glass.
+   */
+  startSwitch(from, game) {
+    this.sw = { t: 0, dur: 2.6, from: new THREE.Vector3(from.x, (from.y || 0) + 1, from.z), p0: this.pos.clone(), l0: this.look.clone() };
+    void game;
+  }
+
+  switchShot(dt, game) {
+    const S = this.sw;
+    S.t += dt;
+    const u = clamp(S.t / S.dur, 0, 1);
+    const ease = (k) => k * k * (3 - 2 * k);
+    const t = game.player.target();
+    const ent = game.player.vehicle || game.player.person;
+    const to = new THREE.Vector3(t.x, (t.y || 0) + 1, t.z);
+    const H = 70 + Math.min(60, S.from.distanceTo(to) * 0.12);
+    const A = new THREE.Vector3(S.from.x, S.from.y + H, S.from.z - 14);
+    const B = new THREE.Vector3(to.x, to.y + H, to.z - 14);
+    const fx = Math.sin(ent.yaw), fz = Math.cos(ent.yaw);
+    const back = game.player.vehicle ? 8 : 5;
+    const C = new THREE.Vector3(to.x - fx * back, to.y + 2.4, to.z - fz * back);
+    const pos = new THREE.Vector3(), look = new THREE.Vector3();
+    if (u < 0.3) { const k = ease(u / 0.3); pos.copy(S.p0).lerp(A, k); look.copy(S.l0).lerp(S.from, k); }
+    else if (u < 0.62) { const k = ease((u - 0.3) / 0.32); pos.copy(A).lerp(B, k); look.copy(S.from).lerp(to, k); }
+    else { const k = ease((u - 0.62) / 0.38); pos.copy(B).lerp(C, k); look.copy(to); }
+    this.pos.copy(pos); this.look.copy(look);
+    if (u >= 1) { this.sw = null; this.yaw = ent.yaw; this.orbit = 0; this.footYawSet = false; }
+    this.apply(game, dt);
+  }
+
   update(dt, game, input) {
     const p = game.player;
     const t = p.target();
@@ -39,6 +71,7 @@ export class ChaseCam {
       if (p.mode !== 'foot') this.pitch += ((p.mode === 'heli' ? 0.32 : 0.16) - this.pitch) * Math.min(1, dt * 1.5);
     }
 
+    if (this.sw) return this.switchShot(dt, game);
     if (game.auto) return this.cinematic(dt, game, t, ent);
 
     // where to sit
