@@ -743,6 +743,7 @@ export class Pedestrians {
       if (d < 35 || d > 120) continue;
       const p = new Person(randomLook(r), { x, z });
       p.loop = L; p.s = s; p.dir = r() < 0.5 ? 1 : -1; p.walk = 1.1 + r() * 0.6;
+      if (r() < 0.16) { p.jogger = true; p.walk = 2.9 + r() * 0.7; }
       p.flee = 0;
       p.pause = 0;
       this.skin(p);
@@ -765,8 +766,9 @@ export class Pedestrians {
 
   /** Dress a pedestrian in one of the rigged archetypes for their build, if any are loaded. */
   skin(p) {
-    const names = Assets.pedNames(p.look.build);
+    let names = Assets.pedNames(p.look.build);
     if (!names.length) return;
+    if (p.jogger) { const fit = names.filter((n) => /jogger|fitness|surfer/.test(n)); if (fit.length) names = fit; }
     p.useSkin(names[Math.floor(Math.random() * names.length)]);
   }
 

@@ -20,7 +20,7 @@ const ACTIONS = {
   aim: ['right mouse', 6], fire: ['G / left click', 7], wheel: ['Tab', 'holdLB'], select: ['click', 0], back: ['P', 1], phoneMove: ['', 'dpadUD'],
   horn: ['H', 11], pause: ['Esc', 9], camera: ['C', 13], drive: ['W/S', 'triggers'], steer: ['A/D', 'lstick'],
   move: ['WASD', 'lstick'], look: ['drag', 'rstick'], handbrake: ['Space', 0], up: ['Space', 7], down: ['Shift', 6],
-  strafe: ['Q/E', 'bumpers'], slide: ['Space', 0],
+  strafe: ['Q/E', 'bumpers'], slide: ['Space', 0], autorun: ['Q', 10], walk: ['V', 'lstickLight'],
 };
 const GLYPHS = {
   xbox: ['Ⓐ', 'Ⓑ', 'Ⓧ', 'Ⓨ', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS', 'D-pad ▲', 'D-pad ▼', 'D-pad ◀', 'D-pad ▶'],
@@ -29,9 +29,9 @@ const GLYPHS = {
   nintendo: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+', 'L-stick press', 'R-stick press', 'D-pad ▲', 'D-pad ▼', 'D-pad ◀', 'D-pad ▶'],
 };
 const PAD_EXTRA = {
-  xbox: { holdLB: 'hold LB', dpadUD: 'D-pad ▲▼', dpadLR: 'D-pad ◀▶', triggers: 'RT/LT', lstick: 'left stick', rstick: 'right stick', bumpers: 'LB/RB' },
-  playstation: { holdLB: 'hold L1', dpadUD: 'D-pad ▲▼', dpadLR: 'D-pad ◀▶', triggers: 'R2/L2', lstick: 'left stick', rstick: 'right stick', bumpers: 'L1/R1' },
-  nintendo: { holdLB: 'hold L', dpadUD: 'D-pad ▲▼', dpadLR: 'D-pad ◀▶', triggers: 'ZR/ZL', lstick: 'left stick', rstick: 'right stick', bumpers: 'L/R' },
+  xbox: { holdLB: 'hold LB', dpadUD: 'D-pad ▲▼', dpadLR: 'D-pad ◀▶', triggers: 'RT/LT', lstick: 'left stick', rstick: 'right stick', bumpers: 'LB/RB', lstickLight: 'tilt the stick a little' },
+  playstation: { holdLB: 'hold L1', dpadUD: 'D-pad ▲▼', dpadLR: 'D-pad ◀▶', triggers: 'R2/L2', lstick: 'left stick', rstick: 'right stick', bumpers: 'L1/R1', lstickLight: 'tilt the stick a little' },
+  nintendo: { holdLB: 'hold L', dpadUD: 'D-pad ▲▼', dpadLR: 'D-pad ◀▶', triggers: 'ZR/ZL', lstick: 'left stick', rstick: 'right stick', bumpers: 'L/R', lstickLight: 'tilt the stick a little' },
 };
 
 /** Which family a pad belongs to, from its id string (vendor ids: Sony 054c, Nintendo 057e). */
@@ -164,12 +164,17 @@ export class Input {
     let y = (this.down('KeyW', 'ArrowUp') ? 1 : 0) - (this.down('KeyS', 'ArrowDown') ? 1 : 0);
     let sprint = this.down('ShiftLeft', 'ShiftRight');
     let jump = this.hit('Space');
+    // Q / L3 toggles auto-run, V toggles walking; a light push of the stick walks too
+    let autorun = this.hit('KeyQ'), walkToggle = this.hit('KeyV'), light = false;
     if (this.pad) {
+      const kx = x, ky = y;
       x = x || this.padAxis(0); y = y || -this.padAxis(1);
-      sprint = sprint || this.padBtn(5) || this.padBtn(10);
+      if (!kx && !ky) { const m = Math.hypot(x, y); light = m > 0.12 && m < 0.55; }
+      sprint = sprint || this.padBtn(5);
       jump = jump || (!this.uiCapture && this.padHit(0));
+      autorun = autorun || this.padHit(10);
     }
-    return { x, y, sprint, jump };
+    return { x, y, sprint, jump, autorun, walkToggle, light };
   }
 
   /** Enter/exit: F or pad Y. */

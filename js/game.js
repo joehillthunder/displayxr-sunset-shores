@@ -21,6 +21,7 @@ import { Wildlife } from './wildlife.js';
 import { Beach } from './beach.js';
 import { STATIONS } from './audio.js';
 import { Trailer } from './trailer.js';
+import { Tips } from './tips.js';
 
 // ultra adds ambient occlusion, a wider 4K shadow map and denser streets on top of high's
 // clouds, film grade and atmospheric haze
@@ -140,8 +141,9 @@ class Player {
     this.mode = 'foot';
     p.group.visible = true;
     this.parkour.reset();
+    this.autoRun = false;
     p.grounded = true; p.vy = p.down > 0 ? p.vy : 0;
-    if (!this.game.auto && !this.footTips) { this.footTips = true; const L = (a) => this.game.input.label(a); this.game.hud.toast(`On foot · ${L('sprint')} sprint · ${L('jump')} twice: flip · run at a wall: climb · sprint at a car: roll over`); }
+    if (!this.game.auto && !this.footTips) { this.footTips = true; const L = (a) => this.game.input.label(a); this.game.hud.toast(`On foot · ${L('sprint')} sprint (watch your stamina) · ${L('autorun')} auto-run · ${L('walk')} walk · ${L('jump')} twice: flip · run at a wall: climb`); }
   }
 
   update(dt, input) {
@@ -172,7 +174,17 @@ class Player {
     if (input.hit('KeyH') && v?.kind === 'car') g.audio?.horn();
     if (this.vehicle?.kind === 'car' || this.vehicle?.kind === 'boat') Object.assign(this.vehicle.ctl, input.car());
     else if (this.vehicle?.kind === 'heli') Object.assign(this.vehicle.ctl, input.heli());
-    else this.walk(dt, input.foot());
+    else {
+      const c = input.foot();
+      if (c.autorun) { this.autoRun = !this.autoRun; g.hud.toast(this.autoRun ? `🏃 Auto-run on · steer with ${g.input.label('move')} · ${g.input.label('autorun')} or back to stop` : '🏃 Auto-run off'); }
+      if (c.walkToggle) { this.walking = !this.walking; g.hud.toast(this.walking ? '🚶 Walking' : '🏃 Jogging'); }
+      if (this.autoRun) {
+        if (c.y < -0.5) this.autoRun = false; // pulling back stops it
+        else c.y = Math.max(c.y, 1 - Math.abs(c.x) * 0.3);
+      }
+      c.walk = (this.walking || c.light) && !c.sprint;
+      this.walk(dt, c);
+    }
   }
 
   walk(dt, c) {
@@ -241,6 +253,8 @@ export class Game {
     this.player = this.players[0];
     this.peds = new Pedestrians(this);
     this.police = new Police(this);
+    this.tips = new Tips(this);
+    this.onWinded = () => this.tips.onWinded();
     this.hud = new HUD(this);
     this.phone = new Phone(this);
     this.onEvent = (kind, info) => this.phone.event(kind, info);
@@ -651,6 +665,7 @@ export class Game {
     this.wildlife.update(dt);
     this.beach.update(dt);
     this.police.update(dt);
+    this.tips.update(dt);
     this.missions.update(dt);
     this.gadgets.update(dt, this.busy ? null : input);
     if (!this.player.vehicle || this.player.vehicle.kind === 'boat') this.player.person.animate(dt);

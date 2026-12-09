@@ -84,7 +84,7 @@ export class Beach {
     const floor = Math.max(city.groundAt(this.x, this.z), city.waterAt(this.x, this.z, 0.1) ?? -99) + R;
     if (this.y < floor) {
       this.y = floor;
-      if (this.vy < -1.5) { this.vy *= -0.55; if (this.rally > 0 && this.rally >= 3) g.hud.toast(`🏐 Rally of ${this.rally}!`, 'good'); this.rally = 0; }
+      if (this.vy < -1.5) { this.vy *= -0.55; if (this.rally > 0 && this.rally >= 3) { const cash = g.auto ? 0 : this.rally * 25; g.money += cash; g.hud.toast(`🏐 Rally of ${this.rally}!${cash ? `  +$${cash}` : ''}`, 'good'); } this.rally = 0; }
       else this.vy = 0;
       const f = Math.exp(-2.2 * dt); this.vx *= f; this.vz *= f;
     }

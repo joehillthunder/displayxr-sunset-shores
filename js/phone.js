@@ -7,6 +7,7 @@
 // come from the game canvas (left eye when woven), taken a beat after the event.
 
 import { fmt } from './util.js';
+import { TIPS } from './tips.js';
 
 const HANDLES = [
   ['@palmtree_pap', '#ff7a3d'], ['@shores_daily', '#36f1ff'], ['@gullwatch', '#f2f0ea'], ['@neon.nina', '#ff3ea5'],
@@ -67,7 +68,7 @@ export class Phone {
   show(tab) { this.tab = tab; this.sel = 0; this.render(); }
 
   cycle(d) {
-    const T = ['feed', 'map', 'contacts'];
+    const T = ['feed', 'map', 'contacts', 'tips'];
     this.show(T[(T.indexOf(this.tab) + d + T.length) % T.length]);
   }
 
@@ -210,6 +211,11 @@ export class Phone {
         r.title = p.sub;
         r.onclick = () => { g.hud.waypoint = { x: p.x, z: p.z }; g.hud.toast('Waypoint: ' + p.name); };
         B.append(r);
+      }
+    } else if (this.tab === 'tips') {
+      for (const [title, key] of [['Lose the police', 'police'], ['Earn cash', 'cash'], ['On foot', 'foot']]) {
+        const h = document.createElement('div'); h.className = 'tip-h'; h.textContent = title; B.append(h);
+        for (const t of TIPS[key]) { const r = document.createElement('div'); r.className = 'tip'; r.textContent = g.tips.text(t); B.append(r); }
       }
     } else {
       const other = g.players.find((p) => p !== g.player);

@@ -13,7 +13,10 @@ import { clamp, smooth, angleDiff } from './util.js';
 import { SEA_Y } from './city.js';
 
 const TAU = Math.PI * 2;
-const JOG = 4.8, SPRINT = 8.4;
+const WALK = 1.8, JOG = 4.8, SPRINT = 8.4;
+// stamina (0..1): a full bar is about 7 s of sprinting (or fast swimming); it refills in about
+// 4 s once you ease off. Run it dry and you're winded: no sprint until it's back to WINDED_OK.
+const DRAIN = 1 / 7, REFILL = 1 / 4, REFILL_DELAY = 0.8, WINDED_OK = 0.35;
 const GRAV = 16;
 const CLIMB = 2.8, CLIMB_FAST = 4.8; // m/s up a wall
 const REACH = 1.4; // ledges this low are mantled straight away, no climb needed
@@ -31,6 +34,10 @@ export class Parkour {
     this.press = 0; // seconds spent pushing into a wall
     this.flipT = -1;
     this.coyote = 0;
+    this.stamina = 1;
+    this.winded = false;
+    this.rest = 0; // seconds since the last sprint
+    this.sprinting = false;
     this.q = [];
   }
 
@@ -76,11 +83,34 @@ export class Parkour {
 
   // ── per frame ─────────────────────────────────────────────────────────────────────────
   /**
+   * Stamina: sprinting (or swimming fast) while moving drains it, easing off refills it. Returns
+   * the control with sprint turned off when winded. The demo and trailer drivers never tire.
+   */
+  breathe(dt, c) {
+    const g = this.game;
+    if (g.auto || g.trailer?.active || c.wx !== undefined) { this.stamina = 1; this.winded = false; this.sprinting = !!c.sprint; return c; }
+    const moving = Math.hypot(c.x || 0, c.y || 0) > 0.1 || this.act;
+    let sprint = !!c.sprint && moving && !this.winded;
+    if (sprint) {
+      this.stamina = Math.max(0, this.stamina - DRAIN * dt);
+      this.rest = 0;
+      if (this.stamina <= 0) { this.winded = true; sprint = false; g.onWinded?.(); }
+    } else {
+      this.rest += dt;
+      if (this.rest > REFILL_DELAY) this.stamina = Math.min(1, this.stamina + REFILL * dt * (moving ? 0.7 : 1));
+      if (this.winded && this.stamina >= WINDED_OK) this.winded = false;
+    }
+    this.sprinting = sprint;
+    return sprint === !!c.sprint ? c : { ...c, sprint };
+  }
+
+  /**
    * c: { x, y, sprint, jump } relative to the camera (camYaw), or { wx, wz } as a world-space
    * direction (the demo driver).
    */
   step(dt, c, camYaw) {
     const p = this.p;
+    c = this.breathe(dt, c);
     if (this.act) { p.swimming = false; this[this.act.kind](dt, c); this.pose(dt); return; }
     const wl = this.game.city.waterAt(p.x, p.z, SWIM_D);
     if (wl !== null && p.y < wl - SWIM_D + 0.35) { this.swim(dt, c, camYaw, wl); return; }
@@ -93,7 +123,7 @@ export class Parkour {
     }
     const l = Math.hypot(mx, mz);
     if (l > 1) { mx /= l; mz /= l; }
-    const speed = c.sprint ? SPRINT : JOG;
+    const speed = c.sprint ? SPRINT : c.walk ? WALK : JOG;
     if (l > 0.1) {
       const d = angleDiff(p.yaw, Math.atan2(mx, mz));
       p.yaw += d * Math.min(1, dt * (p.grounded ? 12 : 4));

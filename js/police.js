@@ -105,6 +105,7 @@ export class Police {
     if (this.heat > before) {
       g.hud.toast(reason, 'heat');
       g.audio?.heatUp();
+      g.tips?.onHeat(this.heat, before);
       if (this.heat >= 3 && before < 3) g.onEvent?.('wanted', { heat: this.heat });
     }
     if (!g.auto) this.describe(true);
@@ -262,7 +263,13 @@ export class Police {
       this.search += dt;
       // a description that no longer fits (new ride, fresh paint) runs the search out sooner
       const stale = this.desc ? 1 - this.match / 3 : 0;
-      if (this.search > SEARCH_TIME(this.heat) * (1 - 0.45 * stale)) { this.clear('You lost them'); g.onEvent?.('escape', {}); }
+      if (this.search > SEARCH_TIME(this.heat) * (1 - 0.45 * stale)) {
+        // losing them the hard way (out of sight, no respray) pays: $150 a heat level, double on foot
+        const h = this.heat, foot = !!t.onFoot, cash = h * 150 * (foot ? 2 : 1);
+        this.clear('You lost them');
+        if (!g.auto) { g.money += cash; g.hud.toast(`🚔💨 Escaped${foot ? ' on foot' : ''}  +$${cash}`, 'good'); }
+        g.onEvent?.('escape', { heat: h, foot });
+      }
     }
 
     // arrest: slow or on foot with a cruiser right there
@@ -270,7 +277,7 @@ export class Police {
     for (const c of this.cars) {
       if (c.health > 0 && Math.hypot(c.x - t.x, c.z - t.z) < (t.onFoot ? 8 : 6.5)) close = true;
     }
-    if (close && !g.auto && !g.busy && t.speed < (t.onFoot ? 9 : 2.5) && !t.inAir) this.bust += dt / 3.0;
+    if (close && !g.auto && !g.busy && t.speed < (t.onFoot ? 6.5 : 2.5) && !t.inAir) this.bust += dt / 3.0;
     else this.bust = Math.max(0, this.bust - dt / 2);
     if (this.bust >= 1) { this.bust = 0; g.arrested(); }
 

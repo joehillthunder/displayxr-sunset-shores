@@ -18,7 +18,7 @@ export class HUD {
     this.el = {
       heat: $('heat'), money: $('money'), speed: $('speed'), veh: $('veh'), objective: $('objective'),
       toasts: $('toasts'), banner: $('banner'), center: $('center'), prompt: $('prompt'), bust: $('bust'),
-      desc: $('desc'), witness: $('witness'), fuel: $('fuel'), fuelFill: $('fuel-fill'),
+      desc: $('desc'), witness: $('witness'), fuel: $('fuel'), fuelFill: $('fuel-fill'), stamina: $('stamina'), staminaFill: $('stamina-fill'),
       bustFill: $('bust-fill'), health: $('health'), healthFill: $('health-fill'), clock: $('clock'), map: $('minimap'),
     };
     this.ctx = this.el.map.getContext('2d');
@@ -187,6 +187,14 @@ export class HUD {
       E.fuelFill.style.width = clamp((v.fuel ?? 1) * 100, 0, 100) + '%';
       E.fuel.classList.toggle('low', (v.fuel ?? 1) < 0.15);
     } else { E.speed.textContent = ''; E.veh.textContent = ''; E.health.style.display = 'none'; E.fuel.style.display = 'none'; }
+    // on foot: the pace, and the stamina bar while it isn't full
+    const pk = !v && g.player.parkour, pl = g.player;
+    if (pk && !g.auto && !g.trailer?.active) {
+      E.veh.textContent = pk.winded ? 'Out of breath' : pk.sprinting ? 'Sprinting' : pl.autoRun ? 'Auto-run' : pl.walking ? 'Walking' : '';
+      const show = pk.stamina < 0.999 || pk.sprinting;
+      E.stamina.style.display = show ? '' : 'none';
+      if (show) { E.staminaFill.style.width = (pk.stamina * 100).toFixed(1) + '%'; E.stamina.classList.toggle('winded', pk.winded); }
+    } else E.stamina.style.display = 'none';
     // gadget
     const G = g.gadgets?.current;
     if (G) {
