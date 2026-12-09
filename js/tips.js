@@ -16,6 +16,7 @@ export const TIPS = {
     'Switch heroes ({switch}). The police lose track of you, but that hero keeps the heat until you switch back.',
     'Stop the call. A witness needs about 3 s on the phone to report you. Knock them over first and the call drops.',
     'The helicopter (3+ stars) sees you from about 110 m, buildings or not. Get far away fast, in a fast car or out to sea by boat.',
+    'Throw a Disco Decoy (gadget 9) and get more than 25 m away. Every unit goes to the party instead of you, and stays there while it plays (about 10 s).',
     'Losing them pays. Escaping out of sight is worth $150 a star, and double on foot.',
   ],
   cash: [

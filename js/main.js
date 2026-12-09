@@ -7,6 +7,7 @@
 // pad button; after 90 s with no input it comes back. ?trailer=0 shows the plain title menu
 // instead, ?record saves one loop as a .webm (best with ?mono).
 
+import { useBoatBody } from './boats.js';
 import { Stage } from './stage.js';
 import { Game } from './game.js';
 import { Audio } from './audio.js';
@@ -49,10 +50,18 @@ function boot() {
   // rigged models (assets/manifest.json) swap in when they arrive; the built-in ones stay otherwise
   Assets.load();
   Assets.onReady(() => {
-    for (const h of game.players) h.person.useSkin(h.name.toLowerCase());
-    game.city.useProps(Assets);
-    for (const v of game.vehicles) if (v.kind === 'car') useCarBody(v.model, v.type, v.color);
-    for (const p of game.peds.list) game.peds.skin(p);
+    // each swap on its own: one model that fails to fit must not stop the rest
+    const step = (name, fn) => { try { fn(); } catch (e) { console.warn('[shores] asset swap failed:', name, e); (window.__assetErrs ||= []).push(name + ': ' + e.message); } };
+    step('heroes', () => { for (const h of game.players) h.person.useSkin(h.name.toLowerCase()); });
+    step('props', () => game.city.useProps(Assets));
+    // Tripo's towers and hotels smear when stretched to a city block, so only house models and the
+    // Coral Grand ship (manifest); ?tripobld uses every bld_/lm_ model listed, ?procbld none
+    if (!P.has('procbld')) step('buildings', () => game.city.useBuildings(Assets, ...(P.has('tripobld') ? [] : [['house'], ['lm_grandhotel']])));
+    // the Tripo pier tiles smear stretched over 120 m: off (pier_section isn't shipped) unless ?tripopier
+    if (P.has('tripopier')) step('pier', () => game.city.usePier(Assets));
+    step('cars', () => { for (const v of game.vehicles) if (v.kind === 'car') useCarBody(v.model, v.type, v.color); });
+    step('boats', () => { for (const v of game.vehicles) if (v.kind === 'boat') useBoatBody(v.model, v.type, v.color); });
+    step('peds', () => { for (const p of game.peds.list) game.peds.skin(p); });
   });
   window.shores = { game, stage, audio, assets: Assets, attract: { start: () => startTrailer(), exit: () => exitTrailer() } };
   game.paused = !(P.has('play') || P.has('auto'));

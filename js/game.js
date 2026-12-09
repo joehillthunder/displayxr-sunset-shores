@@ -57,6 +57,34 @@ class Player {
 
   get active() { return this.game.player === this; }
 
+  /** Sit on a bench or stretch out on a lounger (props from city.propSlots). */
+  sit(seat) {
+    this.seat = seat;
+    const p = this.person;
+    this.game.hud.toast(seat.kind === 'lounge' ? '😎 Soaking up the sun · move to get up' : '🪑 Taking a breather · move to get up');
+    p.vx = p.vz = 0;
+    this.parkour.reset();
+  }
+
+  standUp() {
+    const p = this.person, s = this.seat;
+    this.seat = null;
+    p.riding = null;
+    // step off the front of it
+    p.x = s.x + Math.sin(s.rot) * 0.9; p.z = s.z + Math.cos(s.rot) * 0.9;
+    p.y = this.game.city.groundAt(p.x, p.z);
+    p.grounded = true;
+  }
+
+  holdSeat(dt) {
+    const p = this.person, s = this.seat;
+    p.riding = s.kind;
+    p.x = s.x - Math.sin(s.rot) * (s.kind === 'lounge' ? 0.3 : 0.12); p.z = s.z - Math.cos(s.rot) * (s.kind === 'lounge' ? 0.3 : 0.12);
+    p.y = s.y + (s.kind === 'lounge' ? 0.02 : 0); p.yaw = s.rot; p.vx = p.vz = 0; p.vy = 0;
+    p.animate(dt);
+    p.sync();
+  }
+
   /** The hero you're not playing: stands, falls and swims under gravity, or waits in a vehicle. */
   idle(dt) {
     const p = this.person;
@@ -162,8 +190,19 @@ class Player {
       return;
     }
     if (input.use) {
-      if (v) this.exit();
-      else { const n = g.nearestVehicle(); if (n) this.enter(n); }
+      if (this.seat) this.standUp();
+      else if (v) this.exit();
+      else { const n = g.nearestVehicle(); if (n) this.enter(n); else { const s = g.nearestSeat(); if (s) this.sit(s); } }
+    }
+    if (this.seat) {
+      const c = input.foot();
+      if (Math.hypot(c.x, c.y) > 0.3 || c.jump || this.game.police.heat > 0) this.standUp();
+      else { this.holdSeat(dt); return; }
+    }
+    // the first time you walk up to a bench or lounger, say you can use it
+    if (!v && !this.seatHinted && (this.seatScan = (this.seatScan ?? 0) - dt) <= 0) {
+      this.seatScan = 0.5;
+      if (!g.nearestVehicle() && g.nearestSeat()) { this.seatHinted = true; g.hud.toast(`${g.input.label('use')}: sit down (benches and sun loungers)`); }
     }
     // radio: R, or the D-pad ◀▶ in a car (on foot and in other vehicles the D-pad picks gadgets)
     const rd = input.hit('KeyR') || input.padHit(15) ? 1 : input.padHit(14) ? -1 : 0;
@@ -303,6 +342,19 @@ export class Game {
     const t = this.player.target();
     return this.police.cars.some((c) => Math.hypot(c.x - t.x, c.z - t.z) < r) ||
       this.vehicles.some((v) => v.kind === 'car' && v.spec.police && v.driver && Math.hypot(v.x - t.x, v.z - t.z) < r);
+  }
+
+  /** A free bench or lounger within reach of the on-foot hero, or null. */
+  nearestSeat() {
+    const p = this.player.person, S = this.city.propSlots;
+    let best = null, bd = 1.6;
+    for (const [name, kind] of [['bench', 'bench'], ['lounger', 'lounge']]) {
+      for (const t of S[name] || []) {
+        const d = Math.hypot(t.x - p.x, t.z - p.z);
+        if (d < bd && Math.abs(t.y - p.y) < 1) { bd = d; best = { x: t.x, y: t.y, z: t.z, rot: t.rot, kind }; }
+      }
+    }
+    return best;
   }
 
   nearestVehicle() {
@@ -692,9 +744,31 @@ export class Game {
     if (this.police.heli) copHeliDist = Math.hypot(this.police.heli.x - t.x, this.police.heli.y - (t.y || 0), this.police.heli.z - t.z);
     this.audio?.update(dt, {
       car: pv?.kind === 'car' || pv?.kind === 'boat' ? pv : null, heli: pv?.kind === 'heli' ? pv : null,
-      sirenDist, copHeliDist, inVehicle: !!pv, beach: Math.max(clamp(1 - Math.abs(t.x - 325) / 70, 0, 1), pv?.kind === 'boat' ? clamp(pv.speed / 20, 0.3, 1) : 0, this.player.person.swimming ? 0.8 : 0),
+      sirenDist, copHeliDist, inVehicle: !!pv, crowd: this.audio?.crowdLevel ?? 0, beach: Math.max(clamp(1 - Math.abs(t.x - 325) / 70, 0, 1), pv?.kind === 'boat' ? clamp(pv.speed / 20, 0.3, 1) : 0, this.player.person.swimming ? 0.8 : 0),
     });
+    if (!pv) this.footAudio(dt, t);
     input.endFrame();
+  }
+
+  /** On foot: a footstep each time a foot lands (sand, boards, grass, pavement, shallows), gasps when winded, crowd murmur. */
+  footAudio(dt, t) {
+    const pp = this.player.person, A = this.audio;
+    if (!A?.ctx) return;
+    const sp = Math.hypot(pp.vx, pp.vz);
+    const half = Math.floor(pp.phase / Math.PI);
+    if (half !== this.stepHalf && sp > 0.6 && pp.grounded !== false && !pp.climbing) {
+      const x = pp.x, z = pp.z, y = pp.y ?? 0;
+      const deck = y > 0.35 && x > EDGE + 4; // pier, jetty, lifeguard decks
+      const surface = pp.swimming || (x > EDGE + 4 && y < SEA_Y + 0.2) ? 'water' : deck ? 'wood' : x > EDGE + 6 ? 'sand' : this.city.isGrass?.(x, z) ? 'grass' : 'pave';
+      A.step(surface, clamp((sp - 1.5) / 7, 0, 1));
+    }
+    this.stepHalf = half;
+    const pk = this.player.parkour ?? this.parkour;
+    this.breathT = (this.breathT ?? 0) - dt;
+    if (pk?.winded && this.breathT <= 0) { A.breath(); this.breathT = 0.95; }
+    let n = 0;
+    for (const q of this.peds.list) if (Math.abs(q.x - t.x) < 16 && Math.abs(q.z - t.z) < 16) n++;
+    A.crowdLevel = n / 6;
   }
 
   updateAuto(dt) {

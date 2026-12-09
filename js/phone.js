@@ -200,7 +200,7 @@ export class Phone {
       const t = g.player.target();
       const places = [
         ...g.missions.list.map((m) => ({ name: m.name, x: m.at.x, z: m.at.z, col: '#' + m.color.toString(16).padStart(6, '0'), sub: m.blurb })),
-        ...g.city.landmarks.filter((l) => l.icon).map((l) => ({ name: l.name, x: l.x, z: l.z, col: '#9ad9ea', sub: '' })),
+        ...g.city.landmarks.filter((l) => l.icon).map((l) => ({ name: l.name, x: l.x, z: l.z, col: l.icon === 'landmark' ? '#ffd166' : '#9ad9ea', sub: '' })),
       ].map((p) => ({ ...p, d: Math.hypot(p.x - t.x, p.z - t.z) })).sort((a, b) => a.d - b.d);
       for (const p of places) {
         const r = document.createElement('div'); r.className = 'pin';

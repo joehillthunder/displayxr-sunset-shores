@@ -16,7 +16,7 @@ const PAD_KEYS = { 9: 'Escape', 12: 'KeyP', 13: 'KeyC', 11: 'KeyH' };
 // prompt labels per action: keyboard, then pad button index (or a stick/trigger name)
 const ACTIONS = {
   use: ['F', 3], action: ['E', 2], jump: ['Space', 0], sprint: ['Shift', 5], gadget: ['G', 1],
-  gadgetSel: ['1–5', 'dpadLR'], switch: ['X', 8], phone: ['P', 12], phoneTabs: ['[ ]', 'dpadLR'], radio: ['R', 'dpadLR'],
+  gadgetSel: ['1–0', 'dpadLR'], switch: ['X', 8], phone: ['P', 12], phoneTabs: ['[ ]', 'dpadLR'], radio: ['R', 'dpadLR'],
   aim: ['right mouse', 6], fire: ['G / left click', 7], wheel: ['Tab', 'holdLB'], select: ['click', 0], back: ['P', 1], phoneMove: ['', 'dpadUD'],
   horn: ['H', 11], pause: ['Esc', 9], camera: ['C', 13], drive: ['W/S', 'triggers'], steer: ['A/D', 'lstick'],
   move: ['WASD', 'lstick'], look: ['drag', 'rstick'], handbrake: ['Space', 0], up: ['Space', 7], down: ['Shift', 6],

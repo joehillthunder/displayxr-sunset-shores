@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { clamp, rng, angleDiff } from './util.js';
 import { ROADS, HALF_ROAD, N, SLAB_H, blockKind, mergeGeos } from './city.js';
-import { Assets, RigAdapter } from './assets.js';
+import { Assets, RigAdapter, ClipDriver } from './assets.js';
 
 const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0x6b4226, 0xd9a47a, 0x4a2c1d];
 const HAIR = [0x1a1110, 0x2b1a12, 0x3b2314, 0x6a4e2e, 0xc9a96b, 0x8c3b1f, 0xb8b2a6, 0x0e0c0b];
@@ -510,6 +510,7 @@ export class Person {
    * still, people breathe and shift their weight.
    */
   animate(dt) {
+    this.lastDt = dt;
     const sp = Math.hypot(this.vx, this.vz);
     const M = this.model, L = M.limbs, P = M.pose;
     this.breath += dt;
@@ -585,6 +586,25 @@ export class Person {
     const M = this.model, L = M.limbs, P = M.pose;
     P.rotation.set(0, 0, 0); P.position.set(0, 0, 0);
     M.hips.rotation.set(0, 0, 0); M.chest.rotation.set(0.12, 0, 0); M.neck.rotation.x = -0.1; M.head.rotation.y = 0;
+    if (this.riding === 'lounge') {
+      // stretched out: lying back, legs out along the lounger, hands behind the head
+      M.hips.position.y = 0.42;
+      M.chest.rotation.x = -1.15; M.neck.rotation.x = 0.35;
+      L.hipL.rotation.x = L.hipR.rotation.x = -1.5; L.kneeL.rotation.x = 0.15; L.kneeR.rotation.x = 0.35;
+      L.footL.rotation.x = L.footR.rotation.x = 0.3;
+      L.armL.rotation.set(-2.7, 0, 0.5); L.armR.rotation.set(-2.7, 0, -0.5);
+      L.elbowL.rotation.x = L.elbowR.rotation.x = -2.2;
+      return;
+    }
+    if (this.riding === 'bench') {
+      M.hips.position.y = 0.47;
+      M.chest.rotation.x = -0.12; M.neck.rotation.x = 0.05;
+      L.hipL.rotation.x = L.hipR.rotation.x = -1.5; L.kneeL.rotation.x = L.kneeR.rotation.x = 1.5;
+      L.footL.rotation.x = L.footR.rotation.x = 0;
+      L.armL.rotation.set(-0.9, 0, 0.25); L.armR.rotation.set(-0.9, 0, -0.25);
+      L.elbowL.rotation.x = L.elbowR.rotation.x = -0.8;
+      return;
+    }
     if (this.riding === 'stand') {
       M.hips.position.y = 0.82;
       L.hipL.rotation.x = L.hipR.rotation.x = -0.55; L.kneeL.rotation.x = L.kneeR.rotation.x = 0.95;
@@ -671,7 +691,16 @@ export class Person {
   sync() {
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.yaw;
-    if (this.rig) this.rig.update();
+    // motion clips first (if this model has them), then the procedural joints on top as needed
+    if (this.rig) this.rig.update(this.clips ? this.clips.update(this.lastDt || 1 / 60, this) : 1);
+    if (this.handAnchor) this.rig.frameOf('handR', this.handAnchor);
+  }
+
+  /** The right hand things are held in: the joint, or with motion clips playing, the model's own hand. */
+  handR() {
+    if (!this.clips || !this.rig) return this.model.limbs.handR;
+    if (!this.handAnchor) { this.handAnchor = new THREE.Object3D(); this.model.root.add(this.handAnchor); this.rig.frameOf('handR', this.handAnchor); }
+    return this.handAnchor;
   }
 
   /**
@@ -693,6 +722,7 @@ export class Person {
       const rig = new RigAdapter(this.model, a, rest);
       if (!rig.ok) throw new Error(`only ${rig.mapped.length} bones matched`);
       this.rig = rig;
+      if (a.clips && !new URLSearchParams(location.search).has('noclips')) this.clips = new ClipDriver(rig, a.clips);
       this.skinName = name;
       return true;
     } catch (e) {

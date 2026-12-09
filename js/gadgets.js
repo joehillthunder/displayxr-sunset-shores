@@ -1,4 +1,4 @@
-// Gadgets: five over-the-top toys, picked with 1–5 (or Tab / D-pad) and used with G (or pad B),
+// Gadgets: ten over-the-top toys, picked with 1–9, 0 (or Tab / D-pad / the LB wheel) and used with G (or pad B),
 // from on foot, a car or a helicopter, aimed where the camera looks. They're cartoon chaos, not
 // guns: nobody bleeds, knocked-over people get back up, and everything is built to throw light
 // and debris toward the viewer on a 3D display.
@@ -8,12 +8,22 @@
 //  3 Gravity Gun       – grab a car in a blue tractor beam, carry it, then throw it
 //  4 Shock Pulse       – a ring of force that knocks people over and stalls every car nearby
 //  5 Meteor Flare      – toss a red flare; seconds later a meteor streaks down onto it
+//  6 Bubble Cannon     – a big soap bubble: a car or person it catches floats up, bobs, and drifts back down
+//  7 Freeze Ray        – an icy beam: a car frosts over, loses its grip and steering and slides; people freeze
+//  8 Banana Peels      – lobbed peels lie on the road: cars that run over one spin out, people slip
+//  9 Disco Decoy       – a mirror ball that throws a party: the police chase it, not you, and people dance
+//  0 Confetti Mortar   – a shell that bursts into a huge drifting cloud of confetti
+//
+// The hero holds the selected gadget's model (assets/gadgets, Tripo) in the right hand when it's loaded.
 //
 // In demo mode (?auto) the hero shows each one off in turn during the chase.
 
 import * as THREE from 'three';
 import { clamp } from './util.js';
+
+const smoothstep = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 import { repaint } from './vehicles.js';
+import { Assets } from './assets.js';
 
 export const GADGETS = [
   { id: 'fireworks', name: 'Firework Launcher', color: '#ffb000', cool: 0.35, icon: '🎆', tip: 'Shells burst over the street' },
@@ -21,7 +31,14 @@ export const GADGETS = [
   { id: 'gravity', name: 'Gravity Gun', color: '#36f1ff', cool: 0.4, icon: '🧲', tip: 'Grab a car, fire again to throw it' },
   { id: 'pulse', name: 'Shock Pulse', color: '#b46bff', cool: 2.5, icon: '⚡', tip: 'Stalls cars, knocks people over' },
   { id: 'meteor', name: 'Meteor Flare', color: '#ff5a36', cool: 4, icon: '☄️', tip: 'Mark a spot, a meteor lands there' },
+  { id: 'bubble', name: 'Bubble Cannon', color: '#8fd8ff', cool: 0.9, icon: '🫧', tip: 'Float a car or a person away in a bubble' },
+  { id: 'freeze', name: 'Freeze Ray', color: '#c9f6ff', cool: 1.2, icon: '❄️', tip: 'Ice a car: it slides and can\'t steer' },
+  { id: 'banana', name: 'Banana Peels', color: '#ffe14d', cool: 0.45, icon: '🍌', tip: 'Cars spin out, people slip' },
+  { id: 'disco', name: 'Disco Decoy', color: '#d07bff', cool: 12, icon: '🪩', tip: 'The police chase the party, not you' },
+  { id: 'confetti', name: 'Confetti Mortar', color: '#7cff6b', cool: 0.8, icon: '🎉', tip: 'A huge cloud of confetti' },
 ];
+/** The number key for a gadget slot: 1–9, then 0. */
+export const gadgetKey = (i) => String((i + 1) % 10);
 
 const NEON = [0xff3ea5, 0x36f1ff, 0xffe14d, 0x7cff6b, 0xb46bff, 0xff7a2f];
 export const SHELLS = [[5, 1.2, 2], [1.2, 4, 5], [5, 4, 0.8], [1, 5, 1.5], [4, 1, 5], [5, 2.2, 0.5], [4.5, 4.5, 4.5]];
@@ -77,6 +94,19 @@ export class Gadgets {
     this.flash = new THREE.PointLight(0xffffff, 0, 70, 2);
     scene.add(this.flash);
     this.flashT = 0;
+    // bubbles, frozen cars, banana peels, the disco decoy
+    this.bubbleMat = new THREE.MeshStandardMaterial({ color: 0xbfe9ff, emissive: 0x3a6a8a, emissiveIntensity: 0.4, metalness: 0.3, roughness: 0.05, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+    this.floats = []; // { o, car, t, base, mesh, r }
+    this.frozen = []; // { v, t, spec } / { p, t, x, z }
+    this.spins = []; // cars spinning out on a peel
+    this.peels = [];
+    this.peelGeo = new THREE.SphereGeometry(1, 10, 6).scale(0.2, 0.05, 0.12);
+    this.peelMat = new THREE.MeshStandardMaterial({ color: 0xffd52a, roughness: 0.6, emissive: 0x332200 });
+    this.ice = new THREE.Mesh(this.beam.geometry, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xc9f6ff).multiplyScalar(2.5), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    this.ice.visible = false; this.iceT = 0;
+    scene.add(this.ice);
+    this.decoy = null; // read by police.js while it plays
+    this.hand = null; // the held model: { id, group, tip }
     // demo showcase
     this.demoT = 9;
     this.demoK = 0;
@@ -87,7 +117,7 @@ export class Gadgets {
   select(i, quiet = false) {
     this.sel = (i + GADGETS.length) % GADGETS.length;
     if (this.held && GADGETS[this.sel].id !== 'gravity') this.drop();
-    if (!quiet) this.game.hud.toast(`${this.sel + 1} · ${this.current.name}`);
+    if (!quiet) this.game.hud.toast(`${gadgetKey(this.sel)} · ${this.current.name}`);
     this.game.audio?.blip(520 + this.sel * 90, 0.08);
   }
 
@@ -99,6 +129,7 @@ export class Gadgets {
     g.stage.cam.getWorldDirection(dir);
     const y = v ? (v.kind === 'heli' ? v.y - 0.4 : v.kind === 'boat' ? v.y + 1.7 : v.y + v.spec.roof + 0.3) : t.y + 1.45;
     const o = new THREE.Vector3(t.x, y, t.z).addScaledVector(dir, v ? 1.5 : 0.6);
+    if (!v && this.hand?.group.visible) { this.hand.group.updateWorldMatrix(true, false); o.copy(this.hand.tip).applyMatrix4(this.hand.group.matrixWorld); }
     if (g.aiming) {
       // over the shoulder the lens sits right of the hero: aim from the hand at what the crosshair covers
       const cp = new THREE.Vector3(); g.stage.cam.getWorldPosition(cp);
@@ -111,7 +142,7 @@ export class Gadgets {
   // ── input ───────────────────────────────────────────────────────────────────────────────
   input(dt, input) {
     const g = this.game;
-    for (let k = 0; k < 5; k++) if (input.hit('Digit' + (k + 1))) this.select(k);
+    for (let k = 0; k < GADGETS.length; k++) if (input.hit('Digit' + gadgetKey(k))) this.select(k);
     // the D-pad flips phone tabs while it's out, and changes the radio in a car
     const dpad = !input.uiCapture && g.player.vehicle?.kind !== 'car';
     if (input.hit('Tab') || (dpad && input.padHit(15))) this.select(this.sel + 1);
@@ -155,7 +186,7 @@ export class Gadgets {
       s.className = 'slot';
       s.style.setProperty('--c', G.color);
       s.style.left = 50 + Math.sin(a) * 36 + '%'; s.style.top = 50 - Math.cos(a) * 36 + '%';
-      s.innerHTML = `<i>${G.icon}</i><small>${i + 1}</small>`;
+      s.innerHTML = `<i>${G.icon}</i><small>${gadgetKey(i)}</small>`;
       el.append(s);
     });
     const m = document.createElement('div'); m.className = 'mid'; el.append(m);
@@ -210,6 +241,37 @@ export class Gadgets {
       g.scene.add(mesh);
       this.shots.push({ kind: 'flare', x: o.x, y: o.y, z: o.z, vx: d.x * 17, vy: d.y * 17, vz: d.z * 17, life: 9, mesh, landed: false });
       a?.sweep(300, 700, 0.25, 'sawtooth', 0.03);
+    } else if (G.id === 'bubble') {
+      const mesh = new THREE.Mesh(this.ballGeo, this.bubbleMat);
+      mesh.scale.setScalar(0.7);
+      g.scene.add(mesh);
+      this.shots.push({ kind: 'bubble', x: o.x, y: o.y, z: o.z, vx: dir.x * 24, vy: dir.y * 24 + 1, vz: dir.z * 24, life: 3, mesh });
+      a?.sweep(700, 1300, 0.25, 'sine', 0.05);
+    } else if (G.id === 'freeze') {
+      this.freezeRay(o, dir);
+    } else if (G.id === 'banana') {
+      if (this.peels.length >= 12) { const old = this.peels.shift(); g.scene.remove(old.mesh); }
+      const d = dir.clone(); d.y = Math.max(d.y, -0.2) + 0.4; d.normalize();
+      const mesh = new THREE.Mesh(this.peelGeo, this.peelMat);
+      mesh.castShadow = true;
+      g.scene.add(mesh);
+      this.shots.push({ kind: 'peel', x: o.x, y: o.y, z: o.z, vx: d.x * 14, vy: d.y * 14, vz: d.z * 14, life: 6, mesh, spin: Math.random() * 6 });
+      a?.blip(260, 0.08, 0.05);
+    } else if (G.id === 'disco') {
+      if (this.decoy) this.endDecoy();
+      const d = dir.clone(); d.y = Math.max(d.y, -0.1) + 0.45; d.normalize();
+      const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.12, flatShading: true, emissive: 0x442266 }));
+      g.scene.add(mesh);
+      this.shots.push({ kind: 'disco', x: o.x, y: o.y, z: o.z, vx: d.x * 19, vy: d.y * 19, vz: d.z * 19, life: 6, mesh });
+      a?.sweep(400, 900, 0.3, 'triangle', 0.04);
+    } else if (G.id === 'confetti') {
+      const d = dir.clone(); d.y = Math.max(d.y, 0) + 0.5; d.normalize();
+      const mesh = new THREE.Mesh(this.ballGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(0x7cff6b).multiplyScalar(2), toneMapped: false }));
+      mesh.scale.setScalar(0.16);
+      g.scene.add(mesh);
+      // bursts at the top of its arc, about a second out
+      this.shots.push({ kind: 'confetti', x: o.x, y: o.y, z: o.z, vx: d.x * 18, vy: d.y * 18, vz: d.z * 18, life: 2, mesh });
+      a?.sweep(200, 500, 0.2, 'square', 0.04);
     }
     return true;
   }
@@ -457,6 +519,256 @@ export class Gadgets {
     if (!g.auto && g.police.heat === 0) g.police.report('Called down a meteor', 1);
   }
 
+  // ── bubble cannon ───────────────────────────────────────────────────────────────────────
+  /** Catch a car or a person in a bubble: up it goes, bobs a while, and settles back down. */
+  float(o, car) {
+    const g = this.game;
+    if (this.floats.some((f) => f.o === o)) return;
+    const mesh = new THREE.Mesh(this.ballGeo, this.bubbleMat);
+    const r = car ? Math.max(o.spec.L, 2.4) * 0.62 : 1.1;
+    mesh.scale.setScalar(r);
+    g.scene.add(mesh);
+    if (car) {
+      o.held = true;
+      if (o.driver === 'cop' && !g.auto) g.police.crime('Bubbled a police car', 1);
+      else if (!g.auto && g.police.heat === 0) g.police.report('Bubbled a car', 1);
+    }
+    this.floats.push({ o, car, t: 0, base: car ? o.y : o.y, mesh, r, x: o.x, z: o.z, spin: (Math.random() - 0.5) * 1.2 });
+    g.audio?.sweep(500, 1500, 0.6, 'sine', 0.05);
+  }
+
+  updateFloats(dt) {
+    const g = this.game, city = g.city;
+    const DUR = 4.2;
+    for (let i = this.floats.length - 1; i >= 0; i--) {
+      const F = this.floats[i], o = F.o;
+      F.t += dt;
+      const gy = city.groundAt(F.x, F.z);
+      // up over a second, bob, then down over the last second
+      const up = F.t < 1 ? smoothstep(F.t) : F.t > DUR - 1.1 ? smoothstep(Math.max(0, DUR - F.t) / 1.1) : 1;
+      const h = up * (F.car ? 4.5 : 3.2) + Math.sin(F.t * 2.4) * 0.25 * up;
+      F.x += (o.vx || 0) * dt * 0.05; F.z += (o.vz || 0) * dt * 0.05;
+      o.x = F.x; o.z = F.z; o.y = gy + h;
+      o.vx = o.vz = 0; if (o.vy !== undefined) o.vy = 0;
+      if (F.car) { o.yaw += F.spin * dt; o.pitch = Math.sin(F.t * 1.7) * 0.15 * up; o.roll = Math.cos(F.t * 1.3) * 0.15 * up; }
+      else { o.down = Math.max(o.down || 0, 0.5); o.yaw += F.spin * dt * 2; o.sync?.(); }
+      F.mesh.position.set(o.x, o.y + (F.car ? 0.9 : 0.95), o.z);
+      const wob = 1 + Math.sin(F.t * 7) * 0.04;
+      F.mesh.scale.set(F.r * wob, F.r / wob, F.r * wob);
+      if (Math.random() < 0.15) g.fx.glow.emit(o.x + (Math.random() - 0.5) * F.r * 2, o.y + F.r, o.z + (Math.random() - 0.5) * F.r * 2, 0, 0.6, 0, { life: 0.8, size: 0.12, size1: 0.02, color: [1.5, 2.2, 3] });
+      if (F.t >= DUR) {
+        // pop: a ring of droplets, and back on the ground
+        for (let k = 0; k < 30; k++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(3 + Math.random() * 2); g.fx.glow.emit(o.x, o.y + 1, o.z, v.x, v.y + 1, v.z, { life: 0.6, size: 0.14, size1: 0.02, color: [1.6, 2.4, 3.2], grav: 9 }); }
+        g.audio?.pop();
+        o.y = gy;
+        if (F.car) { o.held = false; o.pitch = 0; o.roll = 0; }
+        else { o.down = 1.2; o.vy = 0; o.vx = o.vz = 0; }
+        g.scene.remove(F.mesh);
+        this.floats.splice(i, 1);
+      }
+    }
+  }
+
+  // ── freeze ray ──────────────────────────────────────────────────────────────────────────
+  freezeRay(o, dir) {
+    const g = this.game;
+    let best = null, bs = 0.9, car = true;
+    for (const v of g.vehicles) {
+      if (v.kind !== 'car' || v === g.player.vehicle || v.dead || v.held) continue;
+      const dx = v.x - o.x, dy = v.y + 0.6 - o.y, dz = v.z - o.z, d = Math.hypot(dx, dy, dz);
+      if (d > 50 || d < 1.5) continue;
+      const sc = (dx * dir.x + dy * dir.y + dz * dir.z) / d - d / 500;
+      if (sc > bs) { bs = sc; best = v; }
+    }
+    for (const p of g.peds.list) {
+      if (p.down > 0) continue;
+      const dx = p.x - o.x, dy = p.y + 1 - o.y, dz = p.z - o.z, d = Math.hypot(dx, dy, dz);
+      if (d > 30 || d < 1) continue;
+      const sc = (dx * dir.x + dy * dir.y + dz * dir.z) / d - d / 500;
+      if (sc > bs + 0.02) { bs = sc; best = p; car = false; }
+    }
+    const to = best ? new THREE.Vector3(best.x, best.y + (car ? 0.7 : 1), best.z) : o.clone().addScaledVector(dir, 30);
+    // the beam: shown for a moment, frost sparkles along it
+    const len = o.distanceTo(to);
+    this.ice.position.copy(o); this.ice.lookAt(to); this.ice.scale.set(0.8, 0.8, len); this.ice.visible = true; this.iceT = 0.3;
+    for (let i = 0; i < 24; i++) { const s = Math.random(); g.fx.glow.emit(o.x + (to.x - o.x) * s, o.y + (to.y - o.y) * s, o.z + (to.z - o.z) * s, (Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5), { life: 0.6, size: 0.2, size1: 0.03, color: [2.4, 3.6, 4.2] }); }
+    g.audio?.sweep(1800, 600, 0.35, 'sine', 0.06);
+    if (!best) return;
+    if (car) {
+      const v = best;
+      const F = this.frozen.find((f) => f.v === v);
+      if (F) { F.t = 5; return; }
+      this.frozen.push({ v, t: 5, spec: v.spec });
+      v.spec = { ...v.spec, grip: 0.3 }; // its own copy: specs are shared per car type
+      v.stall = 5;
+      repaint(v.model, 0x8fdcff);
+      if (v.driver === 'cop' && !g.auto) g.police.crime('Froze a police car', 1);
+    } else {
+      const p = best;
+      if (!this.frozen.some((f) => f.p === p)) this.frozen.push({ p, t: 2, x: p.x, z: p.z, yaw: p.yaw });
+    }
+  }
+
+  updateFrozen(dt) {
+    const g = this.game;
+    if (this.iceT > 0) { this.iceT -= dt; this.ice.material.opacity = 0.45 * Math.max(0, this.iceT / 0.3); if (this.iceT <= 0) this.ice.visible = false; }
+    for (let i = this.frozen.length - 1; i >= 0; i--) {
+      const F = this.frozen[i];
+      F.t -= dt;
+      const o = F.v || F.p;
+      if (Math.random() < 0.4) g.fx.glow.emit(o.x + (Math.random() - 0.5) * 2, o.y + 0.4 + Math.random() * 1.2, o.z + (Math.random() - 0.5) * 2, 0, -0.3, 0, { life: 0.9, size: 0.14, size1: 0.02, color: [2.2, 3.2, 3.8] });
+      if (F.v) {
+        if (F.t <= 0 || F.v.dead) { F.v.spec = F.spec; F.v.stall = 0; repaint(F.v.model, F.v.color); this.frozen.splice(i, 1); }
+      } else {
+        // a frozen person stands stock-still, then shakes it off
+        const p = F.p;
+        if (p.down > 0 || F.t <= 0) { if (F.t <= 0) p.flee = 2; this.frozen.splice(i, 1); continue; }
+        if (p.loop) p.s -= p.dir * p.walk * dt;
+        p.x = F.x; p.z = F.z; p.yaw = F.yaw + (F.t < 0.4 ? Math.sin(F.t * 60) * 0.15 : 0); p.vx = p.vz = 0;
+        p.sync();
+      }
+    }
+  }
+
+  // ── banana peels ────────────────────────────────────────────────────────────────────────
+  updatePeels(dt) {
+    const g = this.game;
+    for (let i = this.peels.length - 1; i >= 0; i--) {
+      const P = this.peels[i];
+      P.t -= dt;
+      let gone = P.t <= 0;
+      for (const v of g.vehicles) {
+        if (gone || v.kind !== 'car' || v.held || v.dead || Math.abs(v.y - P.y) > 1.5 || Math.hypot(v.vx, v.vz) < 3) continue;
+        if (Math.hypot(v.x - P.x, v.z - P.z) > v.spec.W * 0.6 + 0.3) continue;
+        if (!this.spins.some((s) => s.v === v)) {
+          this.spins.push({ v, t: 1.5, dir: Math.random() < 0.5 ? -1 : 1, spec: v.spec });
+          v.spec = { ...v.spec, grip: 0.4 };
+          g.audio?.sweep(900, 200, 0.5, 'square', 0.04);
+          if (v.driver === 'cop' && !g.auto) g.police.crime('Banana-peeled a police car', 1);
+        }
+        gone = true;
+      }
+      for (const p of g.peds.list) {
+        if (gone || p.down > 0 || Math.hypot(p.x - P.x, p.z - P.z) > 0.55) continue;
+        p.down = 2.5; p.vy = 3.2; p.vx = Math.sin(p.yaw) * 2.5; p.vz = Math.cos(p.yaw) * 2.5;
+        g.audio?.thud();
+        gone = true;
+      }
+      if (gone) { g.scene.remove(P.mesh); this.peels.splice(i, 1); }
+    }
+    for (let i = this.spins.length - 1; i >= 0; i--) {
+      const S = this.spins[i];
+      S.t -= dt;
+      S.v.yaw += S.dir * 9 * dt * Math.min(1, S.t + 0.3);
+      if (Math.random() < 0.5) g.fx.smoke.emit(S.v.x, S.v.y + 0.2, S.v.z, 0, 0.5, 0, { life: 1, size: 0.6, size1: 2, color: [0.8, 0.8, 0.8], alpha: 0.3 });
+      if (S.t <= 0 || S.v.dead) { S.v.spec = S.spec; this.spins.splice(i, 1); }
+    }
+  }
+
+  // ── disco decoy ─────────────────────────────────────────────────────────────────────────
+  startDecoy(x, y, z, mesh) {
+    const g = this.game;
+    const beams = new THREE.Group();
+    const geo = new THREE.ConeGeometry(0.9, 9, 10, 1, true).translate(0, -4.5, 0);
+    for (let k = 0; k < 4; k++) {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(NEON[k]).multiplyScalar(1.6), transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      m.rotation.z = 0.9; // the cone hangs from the ball and leans out
+      const arm = new THREE.Group(); arm.rotation.y = (k / 4) * Math.PI * 2; arm.add(m);
+      beams.add(arm);
+    }
+    beams.position.set(x, y + 1.6, z);
+    g.scene.add(beams);
+    mesh.position.set(x, y + 1.6, z);
+    this.decoy = { x, z, y, vx: 0, vz: 0, onFoot: true, t: 10, mesh, beams, dancers: new Map() };
+    g.hud.toast('🪩 Party time: the police are coming to the party', 'good');
+  }
+
+  endDecoy() {
+    const D = this.decoy, g = this.game;
+    if (!D) return;
+    g.scene.remove(D.mesh); g.scene.remove(D.beams);
+    D.beams.traverse((o) => { if (o.isMesh) o.material.dispose(); });
+    this.decoy = null;
+  }
+
+  updateDecoy(dt) {
+    const D = this.decoy;
+    if (!D) return;
+    const g = this.game;
+    D.t -= dt;
+    D.mesh.rotation.y += dt * 2.5;
+    D.beams.rotation.y += dt * 1.6;
+    const h = g.time;
+    for (let k = 0; k < 3; k++) {
+      const a = h * 3 + k * 2.1, c = new THREE.Color(NEON[(Math.floor(h * 4) + k) % NEON.length]);
+      g.fx.glow.emit(D.x, D.y + 1.6, D.z, Math.cos(a) * 9, Math.random() * 2 - 0.5, Math.sin(a) * 9, { life: 0.9, size: 0.18, size1: 0.04, color: [c.r * 3, c.g * 3, c.b * 3], drag: 0.5 });
+    }
+    if (Math.floor(h * 2) !== Math.floor((h - dt) * 2)) g.audio?.blip(200 + (Math.floor(h * 2) % 4) * 60, 0.05, 0.03);
+    // people nearby dance: bob and spin on the spot
+    for (const p of g.peds.list) {
+      if (p.down > 0 || Math.hypot(p.x - D.x, p.z - D.z) > 18) continue;
+      let s = D.dancers.get(p);
+      if (!s) { s = { x: p.x, z: p.z, ph: Math.random() * 6 }; D.dancers.set(p, s); }
+      if (p.loop) p.s -= p.dir * p.walk * dt;
+      p.x = s.x; p.z = s.z; p.vx = p.vz = 0;
+      p.yaw += dt * 3;
+      p.y = g.city.groundAt(p.x, p.z) + Math.abs(Math.sin(h * 8 + s.ph)) * 0.18;
+      p.sync();
+    }
+    if (D.t <= 0) this.endDecoy();
+  }
+
+  // ── confetti ────────────────────────────────────────────────────────────────────────────
+  confetti(x, y, z) {
+    const g = this.game;
+    for (let i = 0; i < 340; i++) {
+      const v = new THREE.Vector3().randomDirection().multiplyScalar(2.5 + Math.random() * 6);
+      const c = new THREE.Color(NEON[i % NEON.length]);
+      g.fx.glow.emit(x, y, z, v.x, v.y + 1, v.z, { life: 3.5 + Math.random() * 2, size: 0.4, size1: 0.22, color: [c.r * 2.4, c.g * 2.4, c.b * 2.4], grav: 1.4, drag: 1.8 });
+    }
+    this.flashAt(x, y, z, 0xffffff, 0.6);
+    g.audio?.pop();
+    // a cheer: three quick rising notes
+    [0, 0.09, 0.18].forEach((d, k) => setTimeout(() => g.audio?.blip(660 + k * 220, 0.07, 0.04), d * 1000));
+    for (const p of g.peds.list) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d > 7 || p.down > 0 || Math.abs(p.y - y) > 8) continue;
+      p.down = 1.4; p.vy = 2.6; p.vx = (p.x - x) / (d + 0.1) * 2.5; p.vz = (p.z - z) / (d + 0.1) * 2.5;
+    }
+  }
+
+  // ── held model ──────────────────────────────────────────────────────────────────────────
+  /** Put the selected gadget's model in the on-foot hero's right hand (when it's loaded). */
+  updateHand() {
+    const g = this.game, pl = g.player;
+    const id = this.current.id;
+    const a = Assets.gadget(id);
+    const hand = pl.person.handR?.() ?? pl.person.model?.limbs?.handR;
+    const want = a && hand && !pl.vehicle && !pl.seat && !g.trailer?.active;
+    if (!want) { if (this.hand) this.hand.group.visible = false; return; }
+    if (this.hand && this.hand.id !== id) { this.hand.group.removeFromParent(); this.hand = null; }
+    if (!this.hand) {
+      const group = new THREE.Group();
+      const box = new THREE.Box3();
+      for (const part of a.parts) {
+        const m = new THREE.Mesh(part.geometry, part.material);
+        m.castShadow = true;
+        group.add(m);
+        part.geometry.computeBoundingBox(); box.union(part.geometry.boundingBox);
+      }
+      // ~0.45 m long, muzzle (+z) forward, held about a third of the way back
+      const size = box.getSize(new THREE.Vector3());
+      const k = 0.45 / Math.max(size.z, size.x, 0.01);
+      group.scale.setScalar(k);
+      const cz = (box.min.z + box.max.z) / 2;
+      group.position.set(0, -0.09 - box.min.y * k - size.y * k * 0.35, 0.06 - (cz - size.z * 0.15) * k);
+      const tip = new THREE.Vector3(0, box.min.y + size.y * 0.6, box.max.z);
+      this.hand = { id, group, tip };
+    }
+    if (this.hand.group.parent !== hand) hand.add(this.hand.group); // follows a hero switch too
+    this.hand.group.visible = true;
+  }
+
   // ── projectiles ─────────────────────────────────────────────────────────────────────────
   updateShots(dt) {
     const g = this.game, city = g.city, fx = g.fx;
@@ -464,7 +776,7 @@ export class Gadgets {
       const s = this.shots[i];
       s.life -= dt;
       const px = s.x, py = s.y, pz = s.z;
-      const grav = s.kind === 'rocket' ? 4 : s.kind === 'paint' ? 6 : 14;
+      const grav = s.kind === 'rocket' ? 4 : s.kind === 'paint' ? 6 : s.kind === 'bubble' ? 1.5 : 14;
       if (!s.landed) {
         s.vy -= grav * dt;
         s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
@@ -491,6 +803,39 @@ export class Gadgets {
           if (s.boomT <= 0 && !s.called) { s.called = true; this.callMeteor(s.x, s.y, s.z); s.life = 2.4; }
         }
         if (s.life <= 0) { g.scene.remove(s.mesh); this.shots.splice(i, 1); }
+        continue;
+      }
+      if (s.kind === 'bubble' || s.kind === 'peel' || s.kind === 'disco' || s.kind === 'confetti') {
+        s.mesh.position.set(s.x, s.y, s.z);
+        const gy = city.groundAt(s.x, s.z);
+        const wall = city.surfaceAt(s.x, s.z, 0.05) > s.y && city.surfaceAt(s.x, s.z, 0.05) > gy + 0.5;
+        if (s.kind === 'bubble') {
+          s.mesh.scale.setScalar(0.7 + Math.sin(g.time * 9) * 0.03);
+          let hit = null, car = false;
+          for (const v of g.vehicles) {
+            if (v === g.player.vehicle || v.kind !== 'car' || v.dead || v.held) continue;
+            if (Math.hypot(s.x - v.x, s.z - v.z) < v.spec.L / 2 + 0.4 && s.y > v.y - 0.3 && s.y < v.y + v.spec.roof + 0.8) { hit = v; car = true; break; }
+          }
+          if (!hit) for (const p of g.peds.list) if (p.down <= 0 && Math.hypot(p.x - s.x, p.z - s.z) < 0.9 && s.y > p.y - 0.3 && s.y < p.y + 2.2) { hit = p; break; }
+          if (hit) { this.float(hit, car); this.kill(i, false); continue; }
+          if (wall || s.y <= gy || s.life <= 0) { this.splash(s.x, Math.max(s.y, gy), s.z, 0xbfe9ff); g.audio?.pop(); this.kill(i, false); }
+          continue;
+        }
+        if (s.kind === 'confetti') {
+          if (s.vy < 0 || wall || s.y <= gy || s.life <= 0) { this.confetti(s.x, Math.max(s.y, gy + 1), s.z); this.kill(i); }
+          continue;
+        }
+        // peel and disco ball: bounce off walls, come to rest on the ground
+        if (wall) { s.x = px; s.z = pz; s.vx *= -0.3; s.vz *= -0.3; }
+        if (s.kind === 'peel') s.mesh.rotation.y += dt * 12;
+        if (s.y <= gy) {
+          s.y = gy;
+          if (s.kind === 'peel') {
+            s.mesh.position.set(s.x, gy + 0.03, s.z); s.mesh.rotation.set(0, s.spin, 0);
+            this.peels.push({ x: s.x, y: gy, z: s.z, t: 40, mesh: s.mesh });
+          } else this.startDecoy(s.x, gy, s.z, s.mesh);
+          this.shots.splice(i, 1);
+        } else if (s.life <= 0) this.kill(i);
         continue;
       }
       // paintball
@@ -538,9 +883,9 @@ export class Gadgets {
     }
   }
 
-  kill(i) {
+  kill(i, dispose = true) {
     const s = this.shots[i];
-    if (s.mesh) { this.game.scene.remove(s.mesh); s.mesh.material.dispose?.(); }
+    if (s.mesh) { this.game.scene.remove(s.mesh); if (dispose && s.mesh.material !== this.peelMat && s.mesh.material !== this.bubbleMat) s.mesh.material.dispose?.(); }
     this.shots.splice(i, 1);
   }
 
@@ -605,7 +950,7 @@ export class Gadgets {
     const id = GADGETS[this.demoK % GADGETS.length].id;
     this.demoK++;
     this.sel = GADGETS.findIndex((x) => x.id === id);
-    g.hud.banner(GADGETS[this.sel].name, `Gadget ${this.sel + 1} of 5 · ${g.input.label('gadgetSel')} and ${g.input.label('gadget')} when you play`);
+    g.hud.banner(GADGETS[this.sel].name, `Gadget ${this.sel + 1} of ${GADGETS.length} · ${g.input.label('gadgetSel')} and ${g.input.label('gadget')} when you play`);
     const up = () => new THREE.Vector3(0, v.y + v.spec.roof + 0.4, 0);
     const from = () => { const p = up(); p.x = v.x; p.z = v.z; return p; };
     const aimAt = (o) => { const p = from(); const d = new THREE.Vector3(o.x - p.x, (o.y ?? 0) + 0.8 - p.y, o.z - p.z).normalize(); return { o: p, dir: d }; };
@@ -653,6 +998,25 @@ export class Gadgets {
       const x = c ? c.x + c.vx * dur : v.x - v.fwdX * 30, z = c ? c.z + c.vz * dur : v.z - v.fwdZ * 30;
       this.callMeteor(x, g.city.groundAt(x, z), z);
       g.camera.forceShot?.('front', 5); // looks back past the hero car at the pursuers
+    } else if (id === 'bubble' || id === 'freeze') {
+      const c = behind() || anyCar(45);
+      if (!c) { this.demoT = 2; return; }
+      this.cool = 0;
+      this.use(aimAt(c));
+      g.camera.forceShot?.(id === 'bubble' ? 'aerial' : 'front', 4);
+    } else if (id === 'banana') {
+      // a trail of peels behind the hero car, right in the pursuers' path
+      let n = 0;
+      this.demoAct = { t: 2.4, step: () => { this.cool = 0; if (Math.random() < 0.2 && n < 5) { n++; const p = from(); this.use({ o: p, dir: new THREE.Vector3(-v.fwdX + (Math.random() - 0.5) * 0.4, -0.3, -v.fwdZ + (Math.random() - 0.5) * 0.4).normalize() }); } } };
+      g.camera.forceShot?.('front', 5);
+    } else if (id === 'disco') {
+      this.cool = 0;
+      this.use({ o: from(), dir: new THREE.Vector3(-v.fwdX, 0.2, -v.fwdZ).normalize() });
+      g.camera.forceShot?.('front', 5);
+    } else if (id === 'confetti') {
+      let n = 0;
+      this.demoAct = { t: 2.6, step: () => { this.cool = 0; if (Math.random() < 0.08 && n < 3) { n++; this.use({ o: from(), dir: new THREE.Vector3(v.fwdX, 0.6, v.fwdZ).normalize() }); } } };
+      g.camera.forceShot?.('chase', 4);
     }
   }
 
@@ -667,6 +1031,11 @@ export class Gadgets {
     this.updateShots(dt);
     this.updatePulses(dt);
     this.updateMeteors(dt);
+    this.updateFloats(dt);
+    this.updateFrozen(dt);
+    this.updatePeels(dt);
+    this.updateDecoy(dt);
+    this.updateHand();
     this.flashT = Math.max(0, this.flashT - dt * 2.2);
     this.flash.intensity = this.flashT * this.flashT * 900 * (this.flashK || 1);
   }

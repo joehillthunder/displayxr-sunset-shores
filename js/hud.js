@@ -205,14 +205,14 @@ export class HUD {
         const el = document.getElementById('gadget');
         el.style.color = G.color;
         el.innerHTML = '';
-        el.append(`${g.gadgets.sel + 1} · ${G.name}`);
+        el.append(`${(g.gadgets.sel + 1) % 10} · ${G.name}`);
         const sm = document.createElement('small');
         const L = (a) => g.input.label(a);
         const pad = g.input.usingPad, foot = g.player.mode === 'foot';
         const fire = pad ? (foot ? GLY(g, 'fire') : L('gadget')) : 'G';
         sm.textContent = g.gadgets.held ? `${fire} · throw it` : g.auto ? 'gadget showcase'
           : pad ? `${foot ? L('aim') + ' aim · ' : ''}${fire} fire · ${L('wheel')}: wheel`
-            : `G · use   1–5 · switch${foot ? '   right mouse · aim' : ''}`;
+            : `G · use   1–0 · switch${foot ? '   right mouse · aim' : ''}`;
         el.append(sm);
       }
     }
@@ -264,7 +264,7 @@ export class HUD {
       ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
     };
     if (!g.missions.active) for (const m of g.missions.list) dot(m.at.x, m.at.z, '#' + m.color.toString(16).padStart(6, '0'), 5);
-    for (const l of g.city.landmarks) if (l.icon === 'heli' || l.icon === 'boat' || l.icon === 'marsh') dot(l.x, l.z, l.icon === 'heli' ? '#9ad9ea' : l.icon === 'boat' ? '#4dd8ff' : '#9be36b', 4);
+    for (const l of g.city.landmarks) if (l.icon === 'heli' || l.icon === 'boat' || l.icon === 'marsh' || l.icon === 'landmark') dot(l.x, l.z, l.icon === 'heli' ? '#9ad9ea' : l.icon === 'boat' ? '#4dd8ff' : l.icon === 'landmark' ? '#ffd166' : '#9be36b', 4);
     if (this.waypoint) dot(this.waypoint.x, this.waypoint.z, '#ffe14d', 6);
     for (const h of g.players) if (h !== g.player) { const ht = h.target(); dot(ht.x, ht.z, h.color, 5); }
     for (const c of g.police.cars) dot(c.x, c.z, blink ? '#ff3b3b' : '#3b7bff', 3.5, false);

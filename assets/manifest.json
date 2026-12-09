@@ -8,7 +8,8 @@
         "aee9aeb4-9788-4ec5-b805-f31453cb8902"
       ],
       "prompt": "Full-body 3D game character, an original design: a man in his late twenties with warm brown skin, short black hair and light stubble, wearing an open teal casual jacket over a plain white t-shirt, dark slim jeans and clean white sneakers. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, Miami street style, photoreal fabric and skin materials.",
-      "portrait": "portraits/kai.webp"
+      "portrait": "portraits/kai.webp",
+      "anims": "characters/anim/kai.json"
     },
     "rio": {
       "file": "characters/rio.glb",
@@ -18,7 +19,8 @@
         "26a77589-57d9-4a54-be74-1abdb049dc6c"
       ],
       "prompt": "Full-body 3D game character, an original design: a woman in her mid twenties with deep brown skin and dark brown hair tied in a high ponytail, small dark round sunglasses, wearing a hot-pink tank top, white denim shorts and yellow sneakers. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, beach summer style, photoreal fabric and skin materials.",
-      "portrait": "portraits/rio.webp"
+      "portrait": "portraits/rio.webp",
+      "anims": "characters/anim/rio.json"
     },
     "ped_jogger_m": {
       "file": "characters/peds/jogger_m.glb",
@@ -27,7 +29,8 @@
         "a17c08f5-84da-4bc4-8a83-919b70f63aa0",
         "c173d97d-a9a6-4b12-b9a3-854df986e03c"
       ],
-      "prompt": "Full-body 3D game character, an original design: a fit man in his thirties with light olive skin and short brown hair, wearing a plain grey running tank top, navy running shorts and orange running shoes, a black sports watch. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+      "prompt": "Full-body 3D game character, an original design: a fit man in his thirties with light olive skin and short brown hair, wearing a plain grey running tank top, navy running shorts and orange running shoes, a black sports watch. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text.",
+      "anims": "characters/anim/ped_jogger_m.json"
     },
     "ped_tourist_f": {
       "file": "characters/peds/tourist_f.glb",
@@ -36,7 +39,8 @@
         "587688fb-fb39-43da-a9d5-f7de84797ffb",
         "7e572060-444a-4f25-ac7b-3d90518a4b04"
       ],
-      "prompt": "Full-body 3D game character, an original design: a woman in her forties with fair freckled skin and shoulder-length auburn hair, wearing a wide straw sun hat, a light blue floral sundress and tan sandals, a small canvas tote bag on one shoulder. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+      "prompt": "Full-body 3D game character, an original design: a woman in her forties with fair freckled skin and shoulder-length auburn hair, wearing a wide straw sun hat, a light blue floral sundress and tan sandals, a small canvas tote bag on one shoulder. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text.",
+      "anims": "characters/anim/ped_tourist_f.json"
     },
     "ped_business_m": {
       "file": "characters/peds/business_m.glb",
@@ -45,7 +49,8 @@
         "53dd955c-2a5a-4545-8d01-a38ef6815ba6",
         "b24ddb6a-cd12-4092-8001-bebc64e4a2d3"
       ],
-      "prompt": "Full-body 3D game character, an original design: a man in his fifties with dark brown skin, short grey hair and a neat grey beard, wearing a light grey summer suit with an open-collar white shirt and brown leather shoes. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+      "prompt": "Full-body 3D game character, an original design: a man in his fifties with dark brown skin, short grey hair and a neat grey beard, wearing a light grey summer suit with an open-collar white shirt and brown leather shoes. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text.",
+      "anims": "characters/anim/ped_business_m.json"
     },
     "ped_business_f": {
       "file": "characters/peds/business_f.glb",
@@ -54,7 +59,8 @@
         "a3c439a3-bd2a-4a39-8ed0-fe0f45621989",
         "dfb70646-7c41-4c75-be2f-52ebfadc9f27"
       ],
-      "prompt": "Full-body 3D game character, an original design: a woman in her thirties with East Asian features and a sleek black bob haircut, wearing a cream blazer over a navy top, slim black trousers and low black heels. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+      "prompt": "Full-body 3D game character, an original design: a woman in her thirties with East Asian features and a sleek black bob haircut, wearing a cream blazer over a navy top, slim black trousers and low black heels. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text.",
+      "anims": "characters/anim/ped_business_f.json"
     },
     "ped_surfer_m": {
       "file": "characters/peds/surfer_m.glb",
@@ -63,7 +69,8 @@
         "1ae220ba-80fc-4bb6-ae28-5afd5f79d590",
         "26f68708-ba30-4e0f-becc-b2b5c0041f33"
       ],
-      "prompt": "Full-body 3D game character, an original design: a young man in his early twenties with tanned skin and messy sun-bleached blond shoulder-length hair, wearing an unbuttoned short-sleeve shirt with a palm leaf pattern over a white tee, teal board shorts and flip-flops. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+      "prompt": "Full-body 3D game character, an original design: a young man in his early twenties with tanned skin and messy sun-bleached blond shoulder-length hair, wearing an unbuttoned short-sleeve shirt with a palm leaf pattern over a white tee, teal board shorts and flip-flops. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text.",
+      "anims": "characters/anim/ped_surfer_m.json"
     },
     "ped_retiree_m": {
       "file": "characters/peds/retiree_m.glb",
@@ -72,7 +79,8 @@
         "d9977e95-d1a2-4cec-9582-ea3f5ecce183",
         "a1325a23-c8eb-497b-90cf-30040ba6dfb2"
       ],
-      "prompt": "Full-body 3D game character, an original design: an older man in his seventies with pale skin and white hair under a canvas bucket hat, wearing a short-sleeve pale yellow button shirt, beige cargo shorts, white socks and brown walking sandals. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+      "prompt": "Full-body 3D game character, an original design: an older man in his seventies with pale skin and white hair under a canvas bucket hat, wearing a short-sleeve pale yellow button shirt, beige cargo shorts, white socks and brown walking sandals. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text.",
+      "anims": "characters/anim/ped_retiree_m.json"
     },
     "ped_fitness_f": {
       "file": "characters/peds/fitness_f.glb",
@@ -81,7 +89,8 @@
         "21d0ee09-436b-429d-b637-985ea21809c7",
         "ee63838e-8166-48ce-8f69-1da682199ca4"
       ],
-      "prompt": "Full-body 3D game character, an original design: a woman in her twenties with medium brown skin and curly black hair in a puff, wearing a white sun visor, a lime green sports top, black leggings and white trainers. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+      "prompt": "Full-body 3D game character, an original design: a woman in her twenties with medium brown skin and curly black hair in a puff, wearing a white sun visor, a lime green sports top, black leggings and white trainers. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text.",
+      "anims": "characters/anim/ped_fitness_f.json"
     },
     "ped_skater_f": {
       "file": "characters/peds/skater_f.glb",
@@ -90,7 +99,8 @@
         "a66b7877-74d5-44ab-bc2f-811def81a31b",
         "0927eb97-375a-4d28-bd88-c1dfc38b1378"
       ],
-      "prompt": "Full-body 3D game character, an original design: a teenage girl with light brown skin and long dark braids, wearing an oversized lavender hoodie, loose denim shorts, striped knee socks and chunky skate shoes, a backpack. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+      "prompt": "Full-body 3D game character, an original design: a teenage girl with light brown skin and long dark braids, wearing an oversized lavender hoodie, loose denim shorts, striped knee socks and chunky skate shoes, a backpack. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text.",
+      "anims": "characters/anim/ped_skater_f.json"
     }
   },
   "peds": [
@@ -151,6 +161,383 @@
         "eb4b684c-3148-411b-8312-27fb71ddb4eb"
       ],
       "prompt": "A single wooden lifeguard tower as a 3D game asset: a small raised hut painted pastel pink and white with a slanted roof, an open front window, standing on four white wooden legs with diagonal braces and a ramp of steps up to it, isolated, realistic, no text or signs."
+    },
+    "boat_speedboat": {
+      "file": "vehicles/boat_speedboat.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 8000 --tex 1024 --yaw -90",
+      "tripo_tasks": [
+        "128bca64-83b1-4cec-bbb6-ff74f9e75723"
+      ],
+      "prompt": "A sleek open-bow sport speedboat as a 3D game asset, about seven metres long: a glossy pure white fibreglass hull with a sharp V bow, a low tinted windshield, cream leather bench seats, a steering wheel console and a stern outboard engine, an original design, isolated, realistic, no text, numbers, badges or logos.",
+      "size_m": [
+        0.687,
+        0.51,
+        1.0
+      ]
+    },
+    "boat_jetski": {
+      "file": "vehicles/boat_jetski.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 8000 --tex 1024 --yaw -90",
+      "tripo_tasks": [
+        "a45a15ac-306d-4c4c-91e0-f540cb73a569"
+      ],
+      "prompt": "A stand-up personal watercraft jet ski as a 3D game asset: a glossy pure white hull with a black seat, handlebars with grips, footwells on both sides and a rear boarding step, an original design, isolated, realistic, no text, numbers, badges or logos.",
+      "size_m": [
+        0.409,
+        0.422,
+        1.0
+      ]
+    },
+    "boat_fanboat": {
+      "file": "vehicles/boat_fanboat.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 8000 --tex 1024 --yaw 180",
+      "tripo_tasks": [
+        "92dfad0d-409d-47db-b0e2-3b927d4b9be3"
+      ],
+      "prompt": "A swamp airboat as a 3D game asset: a flat-bottomed pure white aluminium hull, a raised driver seat on a frame, and a large caged aircraft propeller with an engine at the stern, an original design, isolated, realistic, no text, numbers, badges or logos.",
+      "size_m": [
+        0.42,
+        0.48,
+        1.0
+      ]
+    },
+    "boat_yacht": {
+      "file": "vehicles/boat_yacht.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 12000 --tex 1024",
+      "tripo_tasks": [
+        "072ae36b-a99e-4f92-9d53-f55fdf1a454e"
+      ],
+      "prompt": "A luxury motor yacht as a 3D game asset, about thirty metres long: a sleek white hull with dark tinted window bands, three decks, a sun deck with loungers, a flybridge with a radar arch, a swim platform at the stern, an original design, isolated, realistic, no text, names, numbers or logos.",
+      "size_m": [
+        0.312,
+        0.388,
+        1.0
+      ]
+    },
+    "pier_shack": {
+      "file": "props/pier_shack.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 4000 --tex 512",
+      "tripo_tasks": [
+        "708ea809-b38d-4fdf-b310-d1d46a97c194"
+      ],
+      "prompt": "A small seaside snack shack as a 3D game asset: a square white and sky blue wooden hut with a wide serving hatch, a striped awning, a counter with stools, a flat roof, original design, isolated, realistic, no text, menus, signs or logos.",
+      "size_m": [
+        0.925,
+        0.631,
+        1.0
+      ]
+    },
+    "raft": {
+      "file": "props/raft.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 2000 --tex 512",
+      "tripo_tasks": [
+        "4b0278ea-3f2e-4f9e-82f4-883f18849066"
+      ],
+      "prompt": "A single floating square wooden swim platform raft as a 3D game asset: a weathered teak plank deck on white barrel floats with a short metal ladder on one side, isolated, realistic, no text.",
+      "size_m": [
+        0.939,
+        0.223,
+        1.0
+      ]
+    },
+    "buoy": {
+      "file": "props/buoy.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 2000 --tex 512",
+      "tripo_tasks": [
+        "854db1b7-d37c-428b-8af3-ed54d23ff57d"
+      ],
+      "prompt": "A single floating navigation marker buoy as a 3D game asset: a red and white striped cylindrical float with a lattice tower and a small light on top, isolated, realistic, no text or numbers.",
+      "size_m": [
+        0.443,
+        1.0,
+        0.442
+      ]
+    },
+    "pier_lamp": {
+      "file": "props/pier_lamp.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 2000 --tex 512",
+      "tripo_tasks": [
+        "cc3527c2-5072-4d66-9d5e-c8a476625501"
+      ],
+      "prompt": "A single vintage seaside promenade lamp post as a 3D game asset: a fluted dark green cast iron post with an ornate base and a curled arm holding a white glass globe lantern, isolated, realistic, no text.",
+      "size_m": [
+        0.172,
+        1.0,
+        0.359
+      ]
+    },
+    "newsstand": {
+      "file": "props/newsstand.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 4000 --tex 512",
+      "tripo_tasks": [
+        "61f95865-aadd-4460-a7b2-16d96b54b6c6"
+      ],
+      "prompt": "A single small street kiosk newsstand as a 3D game asset: a teal painted wooden booth with a striped awning, a counter window, racks of colourful blank magazines with no lettering, isolated, realistic, no text, signs or logos.",
+      "size_m": [
+        0.726,
+        0.878,
+        1.0
+      ]
+    },
+    "banyan": {
+      "file": "props/banyan.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 4000 --tex 512",
+      "tripo_tasks": [
+        "aa3404e5-3cc3-4cb3-808e-180e8c640635"
+      ],
+      "prompt": "A single large tropical banyan tree as a 3D game asset: a broad spreading dense green canopy, a thick grey trunk with many hanging aerial roots, isolated, realistic, game-ready.",
+      "size_m": [
+        0.922,
+        1.0,
+        0.985
+      ]
+    },
+    "planter": {
+      "file": "props/planter.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 2000 --tex 512",
+      "tripo_tasks": [
+        "fc3986e3-e778-45da-b057-49771246f060"
+      ],
+      "prompt": "A single large square concrete street planter as a 3D game asset: a smooth light grey concrete box filled with tropical plants, spiky agave, ferns and small yellow flowers, isolated, realistic, no text.",
+      "size_m": [
+        0.913,
+        0.86,
+        1.0
+      ]
+    },
+    "shrub": {
+      "file": "props/shrub.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 2000 --tex 512",
+      "tripo_tasks": [
+        "b3a496b3-aa1d-4a0d-850c-c688cc0d44d0"
+      ],
+      "prompt": "A single rounded flowering hibiscus shrub as a 3D game asset: a dense bush about one metre tall of glossy dark green leaves dotted with large red and pink hibiscus flowers, isolated, realistic.",
+      "size_m": [
+        0.909,
+        1.0,
+        0.909
+      ]
+    },
+    "bld_house1": {
+      "file": "buildings/bld_house1.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 5000 --tex 1024",
+      "tripo_tasks": [
+        "2868974f-9b4e-403f-b3c4-df99ab4a5633"
+      ],
+      "prompt": "A complete single-storey Florida beach house as a 3D game asset, a simple rectangular footprint filling a box: pale peach stucco walls, white framed windows with shutters, a front door with a small porch, a terracotta tile hip roof, original design, isolated, realistic, no text or signs.",
+      "size_m": [
+        0.644,
+        0.51,
+        1.0
+      ]
+    },
+    "bld_house2": {
+      "file": "buildings/bld_house2.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 5000 --tex 1024",
+      "tripo_tasks": [
+        "f6c474fb-726b-43e8-9feb-19ba6ff23377"
+      ],
+      "prompt": "A complete one-storey mid-century modern bungalow as a 3D game asset, a simple rectangular footprint filling a box: mint green walls with white trim, a low flat roof with a deep overhang, large sliding glass windows and breeze-block panels, original design, isolated, realistic, no text or signs.",
+      "size_m": [
+        0.686,
+        0.346,
+        1.0
+      ]
+    },
+    "bld_house3": {
+      "file": "buildings/bld_house3.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 5000 --tex 1024",
+      "tripo_tasks": [
+        "aca3cf13-858b-4acc-9e8d-c3c596112bba"
+      ],
+      "prompt": "A complete two-storey coastal cottage as a 3D game asset, a simple rectangular footprint filling a box: light blue wooden clapboard siding, white window frames, a small balcony, a grey shingle gable roof, original design, isolated, realistic, no text or signs.",
+      "size_m": [
+        0.775,
+        0.814,
+        1.0
+      ]
+    },
+    "lm_grandhotel": {
+      "file": "buildings/lm_grandhotel.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 14000 --tex 1024",
+      "tripo_tasks": [
+        "82aa248c-b9c1-47c4-83a1-f98add34e414"
+      ],
+      "prompt": "A grand art deco luxury beachfront hotel landmark as a 3D game asset, a rectangular footprint: ten storeys of white and flamingo pink stucco, a tall stepped central spire with sunburst ornament and neon tubing, symmetrical wings with rounded corners, a canopy entrance, original design, isolated, realistic, no text, letters or logos.",
+      "size_m": [
+        0.57,
+        0.757,
+        1.0
+      ]
+    },
+    "foodtruck": {
+      "file": "props/foodtruck.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 4000 --tex 512 --yaw 90",
+      "tripo_tasks": [
+        "ae289f4c-0417-483d-adc1-767058cc6c6f"
+      ],
+      "prompt": "A single parked food truck as a 3D game asset: a boxy white step van painted with bright coral and turquoise tropical stripes, an open service window with a propped awning, a small counter, four wheels, an original design, isolated, realistic, no text, menus, badges or logos.",
+      "size_m": [
+        1.0,
+        0.585,
+        0.711
+      ]
+    },
+    "hydrant": {
+      "file": "props/hydrant.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 2000 --tex 512",
+      "tripo_tasks": [
+        "8514297e-ef13-415a-904c-d834e2fcb220"
+      ],
+      "prompt": "A single classic street fire hydrant as a 3D game asset: a short cast iron hydrant painted bright yellow with a domed cap, two side outlet nozzles with chained caps and a bolted base flange, isolated, realistic, no text or logos.",
+      "size_m": [
+        0.584,
+        1.0,
+        0.578
+      ]
+    },
+    "lm_lighthouse": {
+      "file": "buildings/lm_lighthouse.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 14000 --tex 1024",
+      "tripo_tasks": [
+        "dbed32e8-c850-4f2f-8e82-3cc4c451ffc0"
+      ],
+      "prompt": "A coastal lighthouse as a 3D game asset: a tall tapered round tower with red and white horizontal bands on a small white keeper's cottage base, a black iron gallery with railing and a glass lantern room at the top, original design, isolated, realistic, no text or logos.",
+      "size_m": [
+        0.346,
+        1.0,
+        0.302
+      ]
+    },
+    "lm_marinaclub": {
+      "file": "buildings/lm_marinaclub.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 14000 --tex 1024",
+      "tripo_tasks": [
+        "565b26a1-b5b0-4c6f-9a4b-40d8cfbd295d"
+      ],
+      "prompt": "A seaside yacht club and marina clubhouse as a 3D game asset, a rectangular footprint: two storeys of white painted wood with navy blue trim, a wraparound veranda with railings, a small cupola with a weather vane on the roof, original design, isolated, realistic, no text, letters, flags or logos.",
+      "size_m": [
+        0.685,
+        0.735,
+        1.0
+      ]
+    },
+    "lm_arcade": {
+      "file": "buildings/lm_arcade.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 14000 --tex 1024",
+      "tripo_tasks": [
+        "27b06769-a1b7-4ad5-8ba6-42796a2e4a88"
+      ],
+      "prompt": "A retro boardwalk amusement arcade building as a 3D game asset, a rectangular footprint: two storeys, a bright turquoise and yellow facade with a scalloped roofline, round porthole windows, a wide open front with striped awnings, rows of light bulbs along the edges, original design, isolated, realistic, no text, letters, signs or logos.",
+      "size_m": [
+        0.604,
+        0.42,
+        1.0
+      ]
+    },
+    "bench": {
+      "file": "props/bench.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 2000 --tex 512 --yaw 240",
+      "tripo_tasks": [
+        "8936f61d-0a38-4a77-8b29-51969a157762"
+      ],
+      "prompt": "A single park bench as a 3D game asset: a classic seaside promenade bench with a seat and backrest of warm teak wooden slats on two dark green cast iron side frames with armrests, isolated, realistic, no text, plaques or logos.",
+      "size_m": [
+        1.048,
+        0.676,
+        0.699
+      ]
+    },
+    "icecream": {
+      "file": "props/icecream.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 2000 --tex 512",
+      "tripo_tasks": [
+        "346b15f0-6c3c-4163-902b-344a82637d00"
+      ],
+      "prompt": "A single beach ice cream push cart as a 3D game asset: a pastel mint and white cart with a chrome freezer lid, two spoked wheels, a push handle and a small striped parasol on a pole above it, isolated, realistic, no text or logos.",
+      "size_m": [
+        0.759,
+        1.0,
+        0.955
+      ]
+    },
+    "busstop": {
+      "file": "props/busstop.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 4000 --tex 512",
+      "tripo_tasks": [
+        "a98ee70c-f0a0-4476-bc9d-1710799850b2"
+      ],
+      "prompt": "A single modern seaside bus stop shelter as a 3D game asset: a slim white steel frame, a curved translucent glass roof, a glass back panel, and a slatted wooden bench inside, on a concrete pad, isolated, realistic, no text, maps, adverts or logos.",
+      "size_m": [
+        1.0,
+        0.744,
+        0.46
+      ]
+    },
+    "seagrape": {
+      "file": "props/seagrape.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 4000 --tex 512",
+      "tripo_tasks": [
+        "1e2da0a6-39eb-4950-97b4-0e41e4819e92"
+      ],
+      "prompt": "A single sea grape coastal tree as a 3D game asset: a short multi-stemmed tree with twisting light grey trunks and a rounded crown of large round leathery green leaves with a few red-veined leaves, isolated, realistic.",
+      "size_m": [
+        0.903,
+        0.97,
+        1.0
+      ]
+    },
+    "palm2": {
+      "file": "props/palm2.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 4000 --tex 512",
+      "tripo_tasks": [
+        "4491b527-952e-4674-83ef-d852cf97a71d"
+      ],
+      "prompt": "A single royal palm tree as a 3D game asset: a tall perfectly straight smooth pale grey concrete-like trunk with a green crownshaft at the top and a crown of long arching feathery fronds, isolated, realistic.",
+      "size_m": [
+        0.698,
+        1.0,
+        0.71
+      ]
+    },
+    "lounger": {
+      "file": "props/lounger.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 2000 --tex 512",
+      "tripo_tasks": [
+        "4fe47810-8c0c-4c02-a6a6-ef9e204ad53e"
+      ],
+      "prompt": "A single beach sun lounger as a 3D game asset: a low reclining chaise with a white painted wooden slatted frame, a raised adjustable backrest at one end, and a thin pale turquoise cushion pad, four short legs, isolated, realistic, no text or logos.",
+      "size_m": [
+        0.441,
+        0.475,
+        1.0
+      ]
+    },
+    "bin": {
+      "file": "props/bin.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 2000 --tex 512",
+      "tripo_tasks": [
+        "cd1dba86-84b7-4080-88eb-bdde91ce0a4f"
+      ],
+      "prompt": "A single public street litter bin as a 3D game asset: a round dark green powder-coated metal bin about one metre tall with a vertical slatted side, a domed lid with a side opening, on a short base, isolated, realistic, no text, symbols or logos.",
+      "size_m": [
+        0.761,
+        1.0,
+        0.803
+      ]
+    },
+    "beachbar": {
+      "file": "props/beachbar.glb",
+      "source": "Tripo v3.1 text-to-model, prepped with tools/blender/prep_prop.py --tris 4000 --tex 512",
+      "tripo_tasks": [
+        "acd6c106-646f-4b52-ac4b-df88e8598137"
+      ],
+      "prompt": "A single tiki beach bar hut as a 3D game asset: a small square wooden bar with a thatched palm-leaf roof on four bamboo posts, a curved bamboo counter with four round bar stools, shelves of colourful blank bottles, isolated, realistic, no text, signs or logos.",
+      "size_m": [
+        1.0,
+        0.911,
+        0.977
+      ]
     }
   },
   "vehicles": {
@@ -227,6 +614,88 @@
         "r": 0.359
       },
       "source": "the Brisa body; the taxi sign stays procedural"
+    }
+  },
+  "gadgets": {
+    "fireworks": {
+      "file": "gadgets/gd_fireworks.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/prep_gadgets.py (prep_prop.py --tris 3000 --tex 256, muzzle at +Z)",
+      "tripo_tasks": [
+        "01dc71c6-9852-4446-9526-139ee5dd282a"
+      ],
+      "prompt": "A handheld toy firework launcher gadget as a 3D game asset: a chunky orange and yellow plastic tube launcher with a pistol grip handle, a trigger, a cluster of four short barrels at the front with star stickers, cartoon style, isolated, no text or logos."
+    },
+    "paint": {
+      "file": "gadgets/gd_paint.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/prep_gadgets.py (prep_prop.py --tris 3000 --tex 256, muzzle at +Z)",
+      "tripo_tasks": [
+        "82802002-1d88-40dc-b12d-fb98ee070fca"
+      ],
+      "prompt": "A handheld paintball blaster gadget as a 3D game asset: a chunky hot pink and white sci-fi toy blaster with a clear hopper on top full of neon coloured paint balls, a grip and a trigger, a short wide nozzle, cartoon style, isolated, no text or logos."
+    },
+    "gravity": {
+      "file": "gadgets/gd_gravity.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/prep_gadgets.py (prep_prop.py --tris 3000 --tex 256, muzzle at +Z)",
+      "tripo_tasks": [
+        "41cb278e-17bb-4174-a30b-4c898a13983d"
+      ],
+      "prompt": "A handheld gravity gun gadget as a 3D game asset: a chunky sci-fi tractor beam device in cyan and dark grey with three claw prongs around a glowing cyan emitter at the front, a grip, a trigger and coil rings along the body, cartoon style, isolated, no text or logos."
+    },
+    "pulse": {
+      "file": "gadgets/gd_pulse.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/prep_gadgets.py (prep_prop.py --tris 3000 --tex 256, muzzle at +Z)",
+      "tripo_tasks": [
+        "5833b669-b9e4-4be1-a7a7-f2995a279d38"
+      ],
+      "prompt": "A handheld shock pulse emitter gadget as a 3D game asset: a chunky purple and black device with a round dish emitter at the front surrounded by glowing violet coils and a capacitor bank on top, a grip and a trigger, cartoon sci-fi style, isolated, no text or logos."
+    },
+    "meteor": {
+      "file": "gadgets/gd_meteor.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/prep_gadgets.py (prep_prop.py --tris 3000 --tex 256, muzzle at +Z)",
+      "tripo_tasks": [
+        "0ed99b7a-f92f-41fc-aa6e-9753e33d8158"
+      ],
+      "prompt": "A handheld flare launcher gadget as a 3D game asset: a chunky red and orange signal flare pistol with a wide short barrel, a hinged breech, a big grip and trigger, cartoon style, isolated, no text or logos."
+    },
+    "bubble": {
+      "file": "gadgets/gd_bubble.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/prep_gadgets.py (prep_prop.py --tris 3000 --tex 256, muzzle at +Z)",
+      "tripo_tasks": [
+        "15b17cf2-dc68-45a1-b834-1ae530e569c1"
+      ],
+      "prompt": "A handheld bubble cannon gadget as a 3D game asset: a chunky toy blaster in soft blue and white with a big round transparent soap tank on top, a wide bell-shaped bubble nozzle with a wand ring, a grip and trigger, cartoon style, isolated, no text or logos."
+    },
+    "freeze": {
+      "file": "gadgets/gd_freeze.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/prep_gadgets.py (prep_prop.py --tris 3000 --tex 256, muzzle at +Z)",
+      "tripo_tasks": [
+        "4f5816b6-66b9-40a2-afc5-5eff2fc12bd6"
+      ],
+      "prompt": "A handheld freeze ray gadget as a 3D game asset: a chunky sci-fi ray gun in white and ice blue with frosty crystal fins along the barrel, a glowing icy cone emitter at the front, a grip and trigger, cartoon style, isolated, no text or logos."
+    },
+    "banana": {
+      "file": "gadgets/gd_banana.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/prep_gadgets.py (prep_prop.py --tris 3000 --tex 256, muzzle at +Z)",
+      "tripo_tasks": [
+        "7447c58e-65b9-4e15-8f70-7dea0d655f74"
+      ],
+      "prompt": "A handheld banana peel launcher gadget as a 3D game asset: a chunky yellow and green toy launcher with a drum magazine shaped like a bunch of bananas, a wide flat muzzle, a grip and trigger, cartoon style, isolated, no text or logos."
+    },
+    "disco": {
+      "file": "gadgets/gd_disco.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/prep_gadgets.py (prep_prop.py --tris 3000 --tex 256, muzzle at +Z)",
+      "tripo_tasks": [
+        "c1a6be40-9ae0-49c5-a0f9-498da4aa1610"
+      ],
+      "prompt": "A handheld disco ball decoy launcher gadget as a 3D game asset: a chunky purple and gold toy launcher with a small mirrored disco ball loaded at the front, a grip and trigger, sparkly cartoon style, isolated, no text or logos."
+    },
+    "confetti": {
+      "file": "gadgets/gd_confetti.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/prep_gadgets.py (prep_prop.py --tris 3000 --tex 256, muzzle at +Z)",
+      "tripo_tasks": [
+        "15327bad-faab-4785-a25e-66bcbada081d"
+      ],
+      "prompt": "A handheld confetti mortar gadget as a 3D game asset: a short wide party cannon tube in turquoise with rainbow stripes and a pistol grip, confetti spilling from the open muzzle, a trigger, cartoon style, isolated, no text or logos."
     }
   }
 }

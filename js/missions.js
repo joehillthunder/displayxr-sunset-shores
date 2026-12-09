@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { Car } from './vehicles.js';
 import { buildBoatModel, swell } from './boats.js';
 import { RacerDriver } from './ai.js';
+import { Assets } from './assets.js';
 import { nodePos, PIER, SEA_Y } from './city.js';
 
 const BEAM_H = 60;
@@ -319,8 +320,20 @@ export class Missions {
     wood.castShadow = true;
     crate.add(wood, band);
     crate.visible = false;
-    const yacht = buildBoatModel('speedboat', 0x1b1d22).group;
-    yacht.scale.setScalar(2.6);
+    // the yacht: the Tripo motor yacht (about 30 m) when it's loaded, else a scaled-up speedboat
+    const ym = Assets.prop('boat_yacht');
+    let yacht;
+    if (ym) {
+      yacht = new THREE.Group();
+      const hull = new THREE.Group();
+      hull.scale.setScalar(30 / ym.size.z);
+      hull.position.y = -1.6;
+      for (const part of ym.parts) { const o = new THREE.Mesh(part.geometry, part.material); o.castShadow = o.receiveShadow = true; hull.add(o); }
+      yacht.add(hull);
+    } else {
+      yacht = buildBoatModel('speedboat', 0x1b1d22).group;
+      yacht.scale.setScalar(2.6);
+    }
     yacht.position.set(yachtAt.x, SEA_Y, yachtAt.z);
     yacht.rotation.y = 1.1;
     g.scene.add(crate, yacht);

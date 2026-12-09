@@ -74,6 +74,15 @@ export class Audio {
     const slp = c.createBiquadFilter(); slp.type = 'lowpass'; slp.frequency.value = 600;
     this.loopNoise(slp); slp.connect(this.surfG); this.surfG.connect(this.sfx);
 
+    // crowd murmur: voice-band noise, slowly swelling, louder in a crowd
+    this.crowdG = c.createGain(); this.crowdG.gain.value = 0;
+    const cbp = c.createBiquadFilter(); cbp.type = 'bandpass'; cbp.frequency.value = 520; cbp.Q.value = 1.4;
+    const cw = c.createGain(); cw.gain.value = 0.6;
+    const clfo = c.createOscillator(); clfo.frequency.value = 0.7;
+    const cAmt = c.createGain(); cAmt.gain.value = 0.35;
+    clfo.connect(cAmt); cAmt.connect(cw.gain); clfo.start();
+    this.loopNoise(cbp); cbp.connect(cw); cw.connect(this.crowdG); this.crowdG.connect(this.sfx);
+
     this.nextBeat = c.currentTime + 0.1;
     this.beat = 0;
     this.bar = 0;
@@ -132,6 +141,7 @@ export class Audio {
     set(this.sirG.gain, s.sirenDist !== undefined ? clamp(1 - s.sirenDist / 140, 0, 1) * 0.06 : 0, 0.2);
     // surf
     set(this.surfG.gain, s.beach * 0.12, 0.5);
+    set(this.crowdG.gain, s.inVehicle ? 0 : clamp(s.crowd || 0, 0, 1) * 0.05, 0.6);
     // radio: only inside a vehicle
     const on = s.inVehicle && this.station > 0;
     set(this.music.gain, on ? 0.32 : 0, 0.3);
@@ -297,6 +307,25 @@ export class Audio {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.noiseHit(t, 0.3, 0.12, 'bandpass', 700, this.sfx);
+  }
+
+  /** One footstep. surface: 'sand' | 'wood' | 'water' | 'grass' | 'pave'; v: 0..1 (sprint = 1). */
+  step(surface, v = 0.5) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, k = 0.5 + v * 0.7, j = 0.85 + Math.random() * 0.3;
+    if (surface === 'sand') this.noiseHit(t, 0.07 * k, 0.09, 'lowpass', 420 * j, this.sfx);
+    else if (surface === 'grass') this.noiseHit(t, 0.05 * k, 0.07, 'bandpass', 1300 * j, this.sfx);
+    else if (surface === 'water') { this.noiseHit(t, 0.08 * k, 0.2, 'bandpass', 900 * j, this.sfx); this.noiseHit(t + 0.05, 0.04 * k, 0.15, 'highpass', 3000, this.sfx); }
+    else if (surface === 'wood') { this.noiseHit(t, 0.06 * k, 0.05, 'bandpass', 700 * j, this.sfx); this.noiseHit(t, 0.09 * k, 0.09, 'lowpass', 170 * j, this.sfx); }
+    else { this.noiseHit(t, 0.05 * k, 0.035, 'bandpass', 2600 * j, this.sfx); this.noiseHit(t, 0.06 * k, 0.05, 'lowpass', 220, this.sfx); }
+  }
+
+  /** One out-of-breath gasp (in, then out). */
+  breath() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.noiseHit(t, 0.035, 0.32, 'bandpass', 1500, this.sfx);
+    this.noiseHit(t + 0.42, 0.03, 0.4, 'bandpass', 900, this.sfx);
   }
 
   checkpoint() { this.blip(1046, 0.1); setTimeout(() => this.blip(1568, 0.16), 90); }

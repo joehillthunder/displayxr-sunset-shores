@@ -14,6 +14,7 @@ import { SEA_Y, RAMPS, MARSH } from './city.js';
 import { paintMaterial } from './vehicles.js';
 import { decalTexture } from './textures.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Assets } from './assets.js';
 
 // Original names only. max in m/s, accel m/s², turn rad/s at speed, grip = sideways decay /s.
 export const BOATS = {
@@ -154,6 +155,37 @@ export function buildBoatModel(type, color) {
   out.nav = nav;
   group.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
   return out;
+}
+
+/**
+ * Swap a boat's procedural hull for its Tripo model (assets: boat_<type>) once it loads: scaled to
+ * the hull's length, sunk to its draft, the white body lightly washed with the boat's colour. The
+ * seat (the rider sits there), the rudders and the nav light stay procedural (the model has its own fan).
+ */
+const DRAFT = { speedboat: 0.55, jetski: 0.4, fanboat: 0.3 };
+export function useBoatBody(M, type, color) {
+  if (M.worn) return true;
+  const a = Assets.prop('boat_' + type);
+  if (!a) return false;
+  const S = BOATS[type];
+  const r = M.rudders ?? M.rudder;
+  const keep = new Set([M.seat, ...(Array.isArray(r) ? r : r ? [r] : [])]);
+  for (const o of M.body.children) if (!keep.has(o) && !(o.material === M.nav)) o.visible = false;
+  const k = S.L / a.size.z;
+  const wash = new THREE.Color(1, 1, 1).lerp(new THREE.Color(color), 0.3);
+  const g = new THREE.Group();
+  g.scale.setScalar(k);
+  g.position.y = -(DRAFT[type] ?? 0.5);
+  for (const part of a.parts) {
+    const mat = part.material.clone();
+    if (mat.color) mat.color.multiply(wash);
+    const mesh = new THREE.Mesh(part.geometry, mat);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+  M.body.add(g);
+  M.worn = true;
+  return true;
 }
 
 // ── physics ─────────────────────────────────────────────────────────────────────────────────

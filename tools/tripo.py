@@ -57,9 +57,15 @@ def balance():
 
 def wait(task_id, label):
     t0 = time.time()
+    print(f'  {label}: task {task_id}', flush=True)
+    last = None
     while True:
         d = call('GET', f'/tasks/{task_id}')
         st = d.get('status')
+        now = (st, d.get('progress'))
+        if now != last:
+            print(f'  {label}: {st} {d.get("progress", "")}% at {time.time() - t0:.0f}s', flush=True)
+            last = now
         if st == 'success':
             print(f'  {label}: done in {time.time() - t0:.0f}s, credits {d.get("credits_consumed")}', flush=True)
             return d
@@ -76,6 +82,7 @@ def main():
     ap.add_argument('--negative', default='weapon, gun, logo, text, letters, multiple people, base, pedestal, platform')
     ap.add_argument('--static', action='store_true', help='a prop or vehicle: skip rigging, save the textured model')
     ap.add_argument('--texture', default='detailed', help='standard is cheaper; fine for peds at 512 px')
+    ap.add_argument('--resume', help='a generation task id already paid for (its script died): wait for it and download, no new charge')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     log = {'name': a.name, 'prompt': a.prompt, 'negative': a.negative}
@@ -83,10 +90,13 @@ def main():
     print(f'{a.name}: balance {b0} credits', flush=True)
 
     print(f'{a.name}: generating', flush=True)
-    gen = call('POST', '/generation/text-to-model', {
-        'prompt': a.prompt, 'negative_prompt': a.negative, 'model': 'v3.1-20260211',
-        'texture': True, 'pbr': True, 'texture_quality': a.texture, 'face_limit': a.faces,
-    })
+    if a.resume:
+        gen = {'task_id': a.resume}
+    else:
+        gen = call('POST', '/generation/text-to-model', {
+            'prompt': a.prompt, 'negative_prompt': a.negative, 'model': 'v3.1-20260211',
+            'texture': True, 'pbr': True, 'texture_quality': a.texture, 'face_limit': a.faces,
+        })
     log['generate_task'] = gen['task_id']
     g = wait(gen['task_id'], 'model')
     log['generate_credits'] = g.get('credits_consumed')

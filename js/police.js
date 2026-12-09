@@ -243,14 +243,17 @@ export class Police {
     if (this.cars.length < want && this.spawnT <= 0) { this.spawnCar(t); this.spawnT = 2.5; }
     if (this.heat >= 3 && !this.heli) this.spawnHeli(t);
 
-    // can anyone see the player?
+    // can anyone see the player? A Disco Decoy (gadgets.js) more than 25 m from you pulls every
+    // unit to it and keeps their eyes off you while it plays
+    const lure = g.gadgets?.decoy;
+    const decoyed = !!lure && Math.hypot(lure.x - t.x, lure.z - t.z) > 25;
     let seen = false;
     for (const c of this.cars) {
-      c.driverAI?.update(dt, g, t);
+      c.driverAI?.update(dt, g, decoyed ? lure : t);
       const d = Math.hypot(c.x - t.x, c.z - t.z);
-      if (d < 90 && g.city.lineOfSight(c.x, c.z, t.x, t.z)) seen = true;
+      if (!decoyed && d < 90 && g.city.lineOfSight(c.x, c.z, t.x, t.z)) seen = true;
     }
-    if (this.heli && !this.heli.leaving && this.heli.health > 0) {
+    if (this.heli && !this.heli.leaving && this.heli.health > 0 && !decoyed) {
       const d = Math.hypot(this.heli.x - t.x, this.heli.z - t.z);
       if (d < 110) seen = true;
     }

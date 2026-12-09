@@ -15,6 +15,8 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
 const BASE = new URL('../assets/', import.meta.url);
 const ASSETS = new URLSearchParams(location.search).get('assets');
 const off = ASSETS === '0';
@@ -27,6 +29,7 @@ export const Assets = {
   chars: new Map(), // name -> { scene, height }
   props: new Map(), // name -> { parts: [{ geometry, material }], height }
   vehicles: new Map(), // car type -> same shape as props; spec carries the wheel centres
+  gadgets: new Map(), // gadget id -> same shape as props (the hero holds one)
   listeners: [],
   ready: null,
 
@@ -49,12 +52,18 @@ export const Assets = {
           const scene = g.scene;
           scene.updateMatrixWorld(true);
           const box = new THREE.Box3().setFromObject(scene, true);
-          this.chars.set(name, { scene, height: box.max.y - box.min.y, minY: box.min.y, spec: a });
+          // motion clips (tools/anim_clips.py): optional, the joints animate it without them
+          let clips = null;
+          if (a.anims) {
+            try { const r = await fetch(new URL(a.anims, BASE)); if (r.ok) clips = await r.json(); } catch { /* procedural */ }
+          }
+          this.chars.set(name, { scene, height: box.max.y - box.min.y, minY: box.min.y, spec: a, clips });
         } catch (e) { console.warn('[shores] asset failed, keeping the built-in model:', name, e.message); }
       });
       // props: static models, flattened to (geometry, material) pairs in the model's own frame
       const pjobs = [...Object.entries(this.manifest.props || {}).map(([n, a]) => [this.props, n, a]),
-        ...Object.entries(this.manifest.vehicles || {}).map(([n, a]) => [this.vehicles, n, a])].map(async ([into, name, a]) => {
+        ...Object.entries(this.manifest.vehicles || {}).map(([n, a]) => [this.vehicles, n, a]),
+        ...Object.entries(this.manifest.gadgets || {}).map(([n, a]) => [this.gadgets, n, a])].map(async ([into, name, a]) => {
         try {
           const g = await loader.loadAsync(new URL(a.file, BASE).href);
           g.scene.updateMatrixWorld(true);
@@ -65,7 +74,7 @@ export const Assets = {
             parts.push({ geometry, material: o.material });
           });
           const box = new THREE.Box3().setFromObject(g.scene);
-          into.set(name, { parts, height: box.max.y - box.min.y, spec: a });
+          into.set(name, { parts, height: box.max.y - box.min.y, size: box.getSize(new THREE.Vector3()), spec: a });
         } catch (e) { console.warn('[shores] prop failed, keeping the built-in model:', name, e.message); }
       });
       await Promise.all([...jobs, ...pjobs]);
@@ -86,6 +95,9 @@ export const Assets = {
   /** A prop's parts and height, or null (shared, not cloned: props are instanced). */
   prop(name) { return this.props.get(name) || null; },
 
+  /** A gadget's hand-held model (shared geometry), or null. */
+  gadget(id) { return this.gadgets.get(id) || null; },
+
   /** A car type's model body (shared geometry), or null. */
   vehicle(type) { return this.vehicles.get(type) || null; },
 
@@ -101,7 +113,7 @@ export const Assets = {
         if (o.material) o.material = o.material.clone();
       }
     });
-    return { scene, height: c.height, minY: c.minY, spec: c.spec };
+    return { scene, height: c.height, minY: c.minY, spec: c.spec, clips: c.clips };
   },
 
   /** Pedestrian archetypes for a build ('m' / 'f'), from the manifest's ped list. */
@@ -204,9 +216,11 @@ export class RigAdapter {
     // offsets: our rest joints are identity in root space (ignoring pose scale), so the
     // offset is just the bone's root-space rotation in the calibrated pose
     for (const o of this.mapped) o.offset = rootQinv.clone().multiply(o.bone.getWorldQuaternion(new THREE.Quaternion()));
+    for (const o of this.order) o.bind = o.bone.quaternion.clone();
     const hb = this.mapped.find((o) => o.role === 'hips');
     if (hb) {
       this.hipsBone = hb.bone;
+      this.hipsRestQ = hb.bone.quaternion.clone(); // includes any facing turn baked in by tools/prep
       this.hipsRest = root.worldToLocal(hb.bone.getWorldPosition(new THREE.Vector3()));
       this.ourHipsRest = new THREE.Vector3(0, rest.hipsY, 0);
     }
@@ -214,15 +228,35 @@ export class RigAdapter {
     for (const m of model.meshes) m.visible = false;
   }
 
-  update() {
+  /** Put obj (a child of the model root) where a joint's bone is, in the joint's own frame. */
+  frameOf(role, obj) {
+    const o = this.mapped.find((m) => m.role === role);
+    if (!o) return false;
+    const root = this.model.root;
+    obj.position.copy(root.worldToLocal(o.bone.getWorldPosition(new THREE.Vector3())));
+    o.invOffset ??= o.offset.clone().invert();
+    obj.quaternion.copy(root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(o.bone.getWorldQuaternion(new THREE.Quaternion()))).multiply(o.invOffset);
+    obj.scale.copy(o.joint.getWorldScale(new THREE.Vector3())).divide(root.getWorldScale(new THREE.Vector3()));
+    return true;
+  }
+
+  /**
+   * Pose the bones from the procedural joints. With motion clips playing (ClipDriver has already
+   * posed the bones this frame), `w` is how much of the procedural pose to lay over the clip:
+   * 1 for moves the clips don't have (flips, rolls, vaults, swimming, riding), 0 for plain
+   * running and climbing, in between while one hands over to the other.
+   */
+  update(w = 1) {
     const root = this.model.root;
     root.updateMatrixWorld(true);
+    if (w <= 0.001) { this.scene.updateMatrixWorld(true); return; }
     const rootQ = root.getWorldQuaternion(new THREE.Quaternion()), rootQinv = rootQ.clone().invert();
     // hips translation (bob, crouch, swim, lying down)
     if (this.hipsBone) {
       const d = root.worldToLocal(this.model.hips.getWorldPosition(_v)).sub(this.ourHipsRest);
-      const w = root.localToWorld(_v2.copy(this.hipsRest).add(d));
-      this.hipsBone.position.copy(this.hipsBone.parent.worldToLocal(w));
+      const wp = root.localToWorld(_v2.copy(this.hipsRest).add(d));
+      const want = this.hipsBone.parent.worldToLocal(wp);
+      if (w >= 0.999) this.hipsBone.position.copy(want); else this.hipsBone.position.lerp(want, w);
     }
     for (const o of this.order) {
       const b = o.bone;
@@ -231,9 +265,106 @@ export class RigAdapter {
         const j = rootQinv.clone().multiply(o.joint.getWorldQuaternion(_q));
         const want = j.multiply(o.offset);
         const parentRoot = rootQinv.clone().multiply(b.parent.getWorldQuaternion(_q2));
-        b.quaternion.copy(parentRoot.invert().multiply(want));
-      }
+        const local = parentRoot.invert().multiply(want);
+        if (w >= 0.999) b.quaternion.copy(local); else b.quaternion.slerp(local, w);
+      } else if (this.clipped && w < 0.999) {
+        b.quaternion.slerp(o.bind, w); // spine and neck links follow the clip less as the joints take over
+      } else if (this.clipped) b.quaternion.copy(o.bind);
       b.updateWorldMatrix(false, false);
     }
+  }
+}
+
+/**
+ * Motion clips on a rigged character (Tripo's retargeted presets, tools/anim_clips.py): idle,
+ * walk and run blended by speed (played at the speed the feet need, so they don't slide), jump
+ * and fall in the air, climb on walls, dive off the tower. Each frame update() poses the bones
+ * from the clips and returns how much of the procedural pose RigAdapter should lay on top: all
+ * of it for the moves the clips don't cover, cross-faded over a few frames either way.
+ */
+export class ClipDriver {
+  constructor(rig, data) {
+    this.rig = rig;
+    rig.clipped = true;
+    this.mixer = new THREE.AnimationMixer(rig.scene);
+    const hipsLocal = rig.hipsBone ? rig.hipsBone.position.clone() : new THREE.Vector3();
+    const hipsH = Math.abs(hipsLocal.y) || 1;
+    const san = (n) => THREE.PropertyBinding.sanitizeNodeName(n);
+    // the model's hips may carry a facing turn the clips don't know about (prep yaw): turn the
+    // hips' rotation and travel by it, or the body runs sideways
+    const turn = (rig.hipsRestQ ? rig.hipsRestQ.clone() : new THREE.Quaternion())
+      .multiply(new THREE.Quaternion().fromArray(data.hipsRestQ || [0, 0, 0, 1]).invert());
+    const hipsName = data.hips;
+    const q = new THREE.Quaternion(), v3 = new THREE.Vector3();
+    this.actions = {};
+    for (const c of data.clips) {
+      const tracks = c.tracks.map((t) => {
+        if (t.path === 'quaternion') {
+          let vals = t.values;
+          if (t.bone === hipsName) {
+            vals = t.values.slice();
+            for (let i = 0; i < vals.length; i += 4) { q.fromArray(vals, i); q.premultiply(turn); q.toArray(vals, i); }
+          }
+          return new THREE.QuaternionKeyframeTrack(`${san(t.bone)}.quaternion`, t.times, vals);
+        }
+        const v = [];
+        for (let i = 0; i < t.values.length; i += 3) {
+          v3.fromArray(t.values, i).applyQuaternion(turn).multiplyScalar(hipsH).add(hipsLocal);
+          v.push(v3.x, v3.y, v3.z);
+        }
+        return new THREE.VectorKeyframeTrack(`${san(t.bone)}.position`, t.times, v);
+      });
+      const clip = new THREE.AnimationClip(c.name, c.duration, tracks);
+      const act = this.mixer.clipAction(clip);
+      if (['jump', 'dive', 'hurt'].includes(c.name)) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; }
+      act.enabled = true; act.setEffectiveWeight(0); act.play();
+      this.actions[c.name] = act;
+    }
+    this.w = {}; // smoothed weights
+    this.proc = 1;
+    this.air = 0;
+    this.wasGrounded = true;
+  }
+
+  has(n) { return !!this.actions[n]; }
+
+  /** p: the Person (speed, grounded, vy, climbing, swimming, spins...). Returns the procedural weight. */
+  update(dt, p) {
+    const A = this.actions;
+    const sp = Math.hypot(p.vx, p.vz);
+    const want = {};
+    let proc = 0;
+    const flipping = p.spinX || p.spinZ || p.tuck > 0.15 || p.mantle > 0;
+    if (p.riding || p.swimming || p.down > 0 || flipping || p.phone?.visible) proc = 1;
+    else if (p.climbing && A.climb) { want.climb = 1; A.climb.timeScale = clamp(Math.abs(p.climbV ?? 2.8) / 2.4, 0, 2); }
+    else if (p.grounded === false && (A.jump || A.fall)) { // pedestrians have no grounded flag: always on their feet
+      this.air += dt;
+      if (this.wasGrounded && p.vy > 0.5 && A.jump) { A.jump.reset(); A.jump.time = 0.45; A.jump.play(); }
+      if ((this.air > 0.75 && p.vy < -2.5 || !A.jump) && A.fall) want.fall = 1; else want.jump = 1;
+    } else {
+      this.air = 0;
+      // locomotion: idle → walk (to 1.6 m/s) → run, each clip sped up to the ground speed
+      const walk = clamp(sp / 1.4, 0, 1) * (1 - clamp((sp - 2.2) / 1.6, 0, 1));
+      const run = clamp((sp - 2.2) / 1.6, 0, 1);
+      want.idle = clamp(1 - sp / 0.5, 0, 1);
+      want.walk = walk * (1 - want.idle * 0.5);
+      want.run = run;
+      if (A.walk) A.walk.timeScale = clamp(sp / 1.45, 0.5, 1.6);
+      if (A.run) A.run.timeScale = clamp(sp / 4.6, 0.7, 1.85);
+    }
+    this.wasGrounded = p.grounded !== false;
+    // ease weights (fast hand-overs: ~0.12 s)
+    const k = Math.min(1, dt * 9);
+    let total = 0;
+    for (const n of Object.keys(A)) {
+      const w = (this.w[n] ?? 0) + ((want[n] ?? 0) - (this.w[n] ?? 0)) * k;
+      this.w[n] = w; total += w;
+    }
+    this.proc += (proc - this.proc) * Math.min(1, dt * 10);
+    // normalise so the clips always add up to a full pose
+    for (const n of Object.keys(A)) A[n].setEffectiveWeight(total > 1e-3 ? this.w[n] / total : 0);
+    this.mixer.update(dt);
+    // nothing playing (all faded): the joints do everything
+    return total < 0.05 ? 1 : this.proc;
   }
 }

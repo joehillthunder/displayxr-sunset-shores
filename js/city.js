@@ -395,6 +395,96 @@ void main() {
   });
 }
 
+// prop types added with the Tripo models: shown only as models, never as their stand-in boxes
+const MODEL_ONLY = /^(busstop|newsstand|foodtruck|icecream|beachbar|hydrant|planter|pier_lamp|pier_shack|raft|buoy|boat_yacht|shrub|lm_\w+)$/;
+
+// Placed props: footprint w × d (front faces +z), height h, stand-in boxes [dx, dy, dz, w, h, d, colour]
+// (dz runs toward the front). solid: false for things you walk or swim through; top: share of
+// the height that is solid (a lounger or raft is low).
+const PROPS = {
+  bench: { w: 1.8, d: 0.6, h: 0.88, box: [[0, 0.42, 0, 1.8, 0.08, 0.5, 0xa0703f], [0, 0.5, -0.24, 1.8, 0.4, 0.06, 0xa0703f], [0, 0, 0, 1.6, 0.42, 0.4, 0x24452f]] },
+  bin: { w: 0.6, d: 0.6, h: 1.0, box: [[0, 0, 0, 0.55, 0.95, 0.55, 0x24452f]] },
+  lounger: { w: 0.7, d: 1.9, h: 0.8, solid: false, box: [[0, 0, 0, 0.7, 0.32, 1.9, 0xf2f0ea], [0, 0.32, -0.7, 0.7, 0.35, 0.45, 0xf2f0ea]] },
+  hydrant: { w: 0.4, d: 0.4, h: 0.8, box: [[0, 0, 0, 0.35, 0.8, 0.35, 0xf2c230]] },
+  busstop: { w: 4, d: 1.6, h: 2.6, box: [[0, 2.45, 0, 4, 0.12, 1.6, 0xdddddd], [0, 0, -0.72, 4, 2.45, 0.08, 0xcfe8f0], [0, 0, 0, 3.4, 0.45, 0.45, 0x8b5a2b]] },
+  newsstand: { w: 2.2, d: 1.8, h: 2.8, box: [[0, 0, 0, 2.2, 2.6, 1.8, 0x2a9d8f]] },
+  foodtruck: { w: 6, d: 2.4, h: 3.0, box: [[0, 0.4, 0, 6, 2.6, 2.3, 0xffffff]] },
+  icecream: { w: 1.4, d: 0.9, h: 2.2, box: [[0, 0, 0, 1.4, 1.0, 0.8, 0xbff0d8]] },
+  beachbar: { w: 5, d: 5, h: 4, box: [[0, 0, 0, 5, 3.2, 5, 0xc8a26a]] },
+  shrub: { w: 1.2, d: 1.2, h: 1.1, solid: false, box: [[0, 0, 0, 1.2, 1.0, 1.2, 0x2f7d3a]] },
+  planter: { w: 1.6, d: 1.6, h: 1.0, top: 0.8, box: [[0, 0, 0, 1.6, 0.8, 1.6, 0x9a9a9a]] },
+  buoy: { w: 0.8, d: 0.8, h: 2.6, solid: false, box: [[0, 0, 0, 0.8, 2.4, 0.8, 0xdd3333]] },
+  raft: { w: 3, d: 3, h: 0.9, top: 0.55, box: [[0, 0, 0, 3, 0.5, 3, 0x9b7a52]] },
+  boat_yacht: { w: 7, d: 30, h: 11, top: 0.35, box: [[0, 0, 0, 7, 4, 30, 0xf4f4f4], [0, 4, -2, 5, 3, 16, 0xe8e8e8]] },
+  pier_shack: { w: 4, d: 4, h: 3.4, box: [[0, 0, 0, 4, 3, 4, 0x9ad9ea]] },
+  pier_lamp: { w: 0.3, d: 0.3, h: 4.5, box: [[0, 0, 0, 0.2, 4.2, 0.2, 0x1e4d3a]] },
+  lm_lighthouse: { w: 5, d: 5, h: 26, box: [[0, 0, 0, 5, 24, 5, 0xffffff]] },
+  lm_pavilion: { w: 16, d: 12, h: 9, box: [[0, 0, 0, 16, 8, 12, 0xf2f0ea]] },
+  lm_marinaclub: { w: 18, d: 12, h: 10, box: [[0, 0, 0, 18, 8, 12, 0xffffff]] },
+  lm_arcade: { w: 20, d: 14, h: 10, box: [[0, 0, 0, 20, 9, 14, 0x3ec1d3]] },
+};
+
+// Tree species by spot (weights; the rest is the coconut palm) and their height next to a palm.
+const TREE_MIX = {
+  beach: [['seagrape', 0.2], ['palm2', 0.15]],
+  promenade: [['palm2', 0.5]],
+  street: [['palm2', 0.6]],
+  park: [['banyan', 0.35], ['seagrape', 0.2]],
+  yard: [['seagrape', 0.35], ['palm2', 0.25]],
+};
+const TREE_H = { palm2: 1.3, banyan: 1.05, seagrape: 0.5 };
+
+// Stand-alone landmarks: [name, x, z, facing]
+// map names for the landmark models (police HQ and the heliport are on the map already)
+const LANDMARK_NAMES = {
+  lm_lighthouse: 'Beacon Point Lighthouse', lm_pavilion: 'Palmetto Bandshell', lm_marinaclub: 'Shoreline Yacht Club',
+  lm_arcade: 'Pier Arcade', lm_grandhotel: 'The Coral Grand', lm_crowntower: 'Crown Tower',
+};
+
+const LANDMARK_SPOTS = [
+  ['lm_lighthouse', 474, -19, -Math.PI / 2],
+  ['lm_marinaclub', 312, 58, Math.PI / 2],
+  ['lm_arcade', 440, -15, 0],
+];
+
+// Landmark buildings: the Tripo model replaces the one building of `type` with the highest score.
+const LANDMARK_BUILDINGS = {
+  lm_grandhotel: { type: 'hotel', score: (b) => b.w * b.d * b.h },
+  lm_crowntower: { type: 'tower', score: (b) => b.h },
+  lm_policehq: { type: 'police', score: () => 1 },
+  lm_heliterminal: { type: 'heliport', score: () => 1 },
+};
+
+/**
+ * A building model's material, with windows that light up at night: texels that read as glass
+ * (darker and bluer than the walls) glow warm, and about half the floors are lit, varying with
+ * the world position so instances of one model don't all light the same windows.
+ */
+function nightWindows(src, uNight) {
+  const mat = src.clone();
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uNight = uNight;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWorldW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying vec3 vWorldW;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  {
+    vec3 tc = diffuseColor.rgb;
+    float lum = dot(tc, vec3(0.299, 0.587, 0.114));
+    float glass = smoothstep(0.02, 0.12, tc.b - tc.r) * (1.0 - smoothstep(0.35, 0.6, lum));
+    vec3 cell = floor(vec3(vWorldW.x / 3.0, vWorldW.y / 3.3, vWorldW.z / 3.0));
+    float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float lit = step(0.5, h);
+    vec3 lamp = mix(vec3(1.0, 0.76, 0.48), vec3(0.8, 0.9, 1.0), step(0.8, h));
+    totalEmissiveRadiance += lamp * glass * lit * uNight * 1.6;
+  }`);
+  };
+  mat.customProgramCacheKey = () => 'shores-bldwin';
+  return mat;
+}
+
 function streakGeometry() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3));
@@ -427,7 +517,7 @@ export class City {
     this.roofs = []; // pitched roofs for houses
     this.boxes = []; // misc solid props (AC units, containers) { x,y,z,w,h,d,color }
     // procedural props a model asset can stand in for (see useProps): where each copy stands
-    this.propSlots = { umbrella: [], lifeguard: [], palm: [] };
+    this.propSlots = { umbrella: [], lifeguard: [], palm: [], lounger: [], bench: [], bin: [] };
 
     this.buildGround();
     this.buildRoads();
@@ -438,6 +528,7 @@ export class City {
     this.buildMarina();
     this.buildRamps();
     this.buildLamps();
+    this.buildStreetExtras();
     this.flushBuildings();
     this.flushDetails();
     this.flushProps();
@@ -607,7 +698,13 @@ export class City {
       for (let k = 0; k < 26; k++) {
         const px = x0 + 5 + r() * (W - 10), pz = z0 + 5 + r() * (W - 10);
         if (Math.hypot(px - pond.position.x, pz - pond.position.z) < 13) continue;
-        this.addPalm(px, pz);
+        this.addPalm(px, pz, 'park');
+      }
+      // benches around the pond, facing the water (the box stand-ins are drawn square-on)
+      for (let k = 0; k < 8; k++) {
+        const a = k / 8 * Math.PI * 2 + 0.2, bx = pond.position.x + Math.sin(a) * 13.6, bz = pond.position.z + Math.cos(a) * 13.6;
+        const rot = Math.round((a + Math.PI) / (Math.PI / 2)) * (Math.PI / 2);
+        if (this.clearAt(bx, bz, 1.1)) this.addStreetProp('bench', bx, bz, rot);
       }
       this.landmarks.push({ name: 'Palmetto Park', x: (x0 + x1) / 2, z: (z0 + z1) / 2 });
       return;
@@ -618,6 +715,7 @@ export class City {
     const cxB = (x0 + x1) / 2, czB = (z0 + z1) / 2;
 
     if (kind === 'police') {
+      this.btype = 'police';
       this.addBuilding(cxB - 8, czB, 34, 26, 15, new THREE.Color(0xe9e6df), [3.2, 3.6, 0.6, 0]);
       this.addTrim(cxB - 8, czB, 34, 26, 15, 0x2f7bff);
       this.addHelipad(cxB - 8, 15.1, czB, 9);
@@ -629,6 +727,7 @@ export class City {
       return;
     }
     if (kind === 'heliport') {
+      this.btype = 'heliport';
       this.addBuilding(cxB - 18, czB + 18, 18, 14, 7, new THREE.Color(0xf1ede4), [3.0, 3.5, 0.7, 1]);
       this.addTrim(cxB - 18, czB + 18, 18, 14, 7, 0xff7a3d);
       for (const [hx, hz] of [[cxB + 10, czB - 12], [cxB - 12, czB - 12]]) {
@@ -638,7 +737,7 @@ export class City {
       }
       this.addBoard('SKYLINE HELI TOURS', '#ffffff', '#e2562c', cxB - 18, 5, czB + 10.95, 0, 16, 2.2);
       this.landmarks.push({ name: 'Heliport', x: cxB, z: czB, icon: 'heli' });
-      for (let k = 0; k < 6; k++) this.addPalm(x0 + 3 + k * 12, z1 - 2);
+      for (let k = 0; k < 6; k++) this.addPalm(x0 + 3 + k * 12, z1 - 2, 'street');
       return;
     }
     if (kind === 'docks') {
@@ -682,7 +781,7 @@ export class City {
           this.addTower(cxB + ox * hw / 2, czB + oz * hd / 2, hw - 3, hd - 3, 30 + tall * 90 * (0.4 + r() * 0.8));
         }
       }
-      for (let k = 0; k < 4; k++) this.addPalm(x0 + 2, z0 + 8 + k * 16);
+      for (let k = 0; k < 4; k++) this.addPalm(x0 + 2, z0 + 8 + k * 16, 'street');
       return;
     }
     if (kind === 'beachfront') {
@@ -696,6 +795,7 @@ export class City {
         const h = 12 + r() * 22;
         const col = new THREE.Color(r.pick(pastel));
         const bx = inX1 - depth / 2;
+        this.btype = 'hotel';
         this.addBuilding(bx, z + w / 2, depth, w - 2, h, col, [2.4 + r() * 0.6, 3.2, 0.55, 0]);
         const nc = r.pick(neonCols);
         this.addTrim(bx, z + w / 2, depth, w - 2, h, new THREE.Color(nc).getHex());
@@ -706,7 +806,7 @@ export class City {
         z += w;
       }
       // palms on the beach side of the boulevard
-      for (let pz = z0 + 4; pz < z1 - 2; pz += 11) this.addPalm(x1 - 1.5, pz);
+      for (let pz = z0 + 4; pz < z1 - 2; pz += 11) this.addPalm(x1 - 1.5, pz, 'street');
       return;
     }
     // suburb / midtown lots
@@ -721,11 +821,15 @@ export class City {
       const col = new THREE.Color(r.pick(pastels));
       if (sub) {
         const w = lw - 5 - r() * 3, d = ld - 5 - r() * 3, h = 4 + r() * 3.5;
+        this.btype = 'house';
         this.addBuilding(lx, lz, w, d, h, col, [3.4, 3.2, 0.5, 2]);
-        this.roofs.push({ x: lx, z: lz, w: w + 1, d: d + 1, y: h, h: 1.5 + r() * 1.2, color: r.pick([0xb5553a, 0xa0482f, 0xc56a45, 0x6d6e72]) });
-        if (r() < 0.6) this.addPalm(lx + lw / 2 - 1.2, lz + ld / 2 - 1.2);
+        this.roofs.push({ x: lx, z: lz, w: w + 1, d: d + 1, y: h, h: 1.5 + r() * 1.2, color: r.pick([0xb5553a, 0xa0482f, 0xc56a45, 0x6d6e72]), b: this.bld[this.bld.length - 1] });
+        if (r() < 0.6) this.addPalm(lx + lw / 2 - 1.2, lz + ld / 2 - 1.2, 'yard');
+        // flowering shrubs by the front corners (no r(): keep the seeded layout)
+        for (const sx of [-1, 1]) this.addStreetProp('shrub', lx + sx * (lw / 2 - 1.3), lz - ld / 2 + 1.3, 0);
       } else {
         const w = lw - 3, d = ld - 3, h = 12 + r() * 30;
+        this.btype = 'mid';
         this.addBuilding(lx, lz, w, d, h, col, [2.6 + r(), 3.4, 0.45, r() < 0.25 ? 1 : 0]);
         if (r() < 0.5) this.addTrim(lx, lz, w, d, h, r.pick([0xff3ea5, 0x36f1ff, 0xffb000, 0xb46bff]));
         this.addRoofClutter(lx, lz, w, d, h);
@@ -751,6 +855,7 @@ export class City {
     let left = h;
     for (let t = 0; t < tiers; t++) {
       const th = t === tiers - 1 ? left : left * (0.5 + r() * 0.2);
+      this.btype = 'tower'; // each tier of a stacked tower gets the same model (same x, z), so set-backs stay
       this.addBuilding(cx, cz, cw, cd, th, col, style, y);
       y += th; left -= th;
       cw *= 0.72 + r() * 0.12; cd *= 0.72 + r() * 0.12;
@@ -767,7 +872,9 @@ export class City {
 
   /** A building box (bottom at y0) that is also a solid and a minimap footprint. */
   addBuilding(x, z, w, d, h, color, style, y0 = 0) {
-    this.bld.push({ x, z, w, d, h, y: y0 + SLAB_H, color, style });
+    // type: which Tripo building models may stand in for it (useBuildings); set by the caller
+    this.bld.push({ x, z, w, d, h, y: y0 + SLAB_H, color, style, type: this.btype || null, base: y0 === 0 });
+    this.btype = null;
     if (y0 === 0) {
       this.solids.add({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: h + SLAB_H });
       this.lots.push({ x, z, w, d, h });
@@ -826,10 +933,44 @@ export class City {
     this.nightFades.push({ mat: m.material, prop: 'emissiveIntensity', max: 0.9 });
   }
 
-  addPalm(x, z) {
+  /** A tree: a palm, or (when the models load) another species picked for `ctx` (useProps). */
+  addPalm(x, z, ctx = 'street') {
     const r = this.r;
-    this.palms.push({ x, z, s: 0.8 + r() * 0.55, rot: r() * Math.PI * 2, lean: (r() - 0.5) * 0.25 });
+    this.palms.push({ x, z, s: 0.8 + r() * 0.55, rot: r() * Math.PI * 2, lean: (r() - 0.5) * 0.25, ctx });
     this.solids.add({ x0: x - 0.3, x1: x + 0.3, z0: z - 0.3, z1: z + 0.3, h: 6, prop: true });
+  }
+
+  /** True when nothing solid (a palm, a lamp, a wall) stands within r of (x, z). */
+  clearAt(x, z, r, { props = true } = {}) {
+    for (const b of this.solids.query(x, z, r + 1, this._ca || (this._ca = []))) {
+      if (this.solids.bounds.includes(b) || (!props && b.prop)) continue;
+      if (x + r > b.x0 && x - r < b.x1 && z + r > b.z0 && z - r < b.z1) return false;
+    }
+    return true;
+  }
+
+  /**
+   * A placed prop (PROPS below: benches, bins, loungers, street furniture, trees, buoys, rafts,
+   * stand-alone landmarks). rot turns its front (+z) to face a direction. The built-in look is a
+   * few boxes (axis-aligned: rot is a multiple of π/2, or the boxes are square-ish), swapped for
+   * the Tripo model by useProps when it loads, scaled to the prop's height. y defaults to the
+   * ground there; `solid` adds a collision box of the prop's footprint.
+   */
+  addStreetProp(name, x, z, rot, { solid, y } = {}) {
+    const P = PROPS[name];
+    y ??= this.groundAt(x, z);
+    const across = Math.abs(Math.sin(rot)) > 0.7; // front faces ±x: swap the boxes' w and d
+    const parts = P.box.map(([dx, dy, dz, w, h, d, color]) => across
+      ? { x: x + dz * Math.sin(rot), y: y + dy, z: z + dx, w: d, h, d: w, color, kind: 'pole' }
+      : { x: x + dx, y: y + dy, z: z + dz * Math.cos(rot), w, h, d, color, kind: 'pole' });
+    this.boxes.push(...parts);
+    (this.propSlots[name] ??= []).push({ x, y, z, rot, h: P.h, parts });
+    if (solid ?? P.solid !== false) {
+      const hw = (across ? P.d : P.w) / 2, hd = (across ? P.w : P.d) / 2;
+      const sb = { x0: x - hw, x1: x + hw, z0: z - hd, z1: z + hd, h: y + P.h * (P.top ?? 1), y0: P.y0 != null ? y + P.y0 : undefined, prop: true };
+      this.solids.add(sb);
+      this.propSlots[name][this.propSlots[name].length - 1].solid = sb;
+    }
   }
 
   // ── edges, beach, pier ──────────────────────────────────────────────────────────────────
@@ -856,8 +997,21 @@ export class City {
     }
     // palms along the outer promenades
     for (let p = -270; p <= 270; p += 18) {
-      this.addPalm(p, EDGE - 4); this.addPalm(p, -EDGE + 4); this.addPalm(-EDGE + 4, p);
-      this.addPalm(o + 5, p + 9);
+      this.addPalm(p, EDGE - 4, 'promenade'); this.addPalm(p, -EDGE + 4, 'promenade'); this.addPalm(-EDGE + 4, p, 'promenade');
+      this.addPalm(o + 5, p + 9, 'street');
+    }
+    // ice-cream carts on the promenades
+    for (const [x, z, rot] of [[-150, EDGE - 6, 0], [60, EDGE - 6, 0], [-60, -EDGE + 6, Math.PI], [150, -EDGE + 6, Math.PI], [-EDGE + 6, 100, -Math.PI / 2]]) {
+      if (this.clearAt(x, z, 1)) this.addStreetProp('icecream', x, z, rot);
+    }
+    // benches between the palms, facing the sea, with a litter bin beside every other one
+    for (let p = -261; p <= 261; p += 18) {
+      const bin = ((p + 261) / 18) % 2 === 0;
+      for (const [x, z, rot, bx, bz] of [[p, EDGE - 3, 0, 1.7, 0], [p, -EDGE + 3, Math.PI, 1.7, 0], [-EDGE + 3, p, -Math.PI / 2, 0, 1.7]]) {
+        if (!this.clearAt(x, z, 1.2)) continue;
+        this.addStreetProp('bench', x, z, rot);
+        if (bin && this.clearAt(x + bx, z + bz, 0.4)) this.addStreetProp('bin', x + bx, z + bz, rot);
+      }
     }
   }
 
@@ -877,19 +1031,29 @@ export class City {
     this.root.add(sand);
     // beach palms, loungers and umbrellas
     const r = this.r;
-    for (let k = 0; k < 46; k++) this.addPalm(EDGE + 3 + r() * 14, -285 + r() * 570);
+    for (let k = 0; k < 46; k++) this.addPalm(EDGE + 3 + r() * 14, -285 + r() * 570, 'beach');
+    // beach bars and food: tiki bars on the sand, a food truck and ice-cream carts by the promenade
+    const bars = [[EDGE + 17, -150], [EDGE + 17, 40], [EDGE + 17, 175]];
+    for (const [x, z] of bars) this.addStreetProp('beachbar', x, z, Math.PI / 2);
+    for (const z of [-60, 120, 240]) if (this.clearAt(EDGE + 7, z, 3.2)) this.addStreetProp('foodtruck', EDGE + 7, z, -Math.PI / 2);
+    for (const z of [-235, -110, 70, 205]) if (this.clearAt(EDGE + 9, z, 1)) this.addStreetProp('icecream', EDGE + 9, z, -Math.PI / 2);
     const umb = [0xff5a5f, 0x3ec1d3, 0xffd166, 0xffffff, 0x06d6a0];
     for (let k = 0; k < 60; k++) {
       const x = EDGE + 12 + r() * 14, z = -280 + r() * 560;
       const col = r.pick(umb);
-      // keep the pier approach and the volleyball court clear
+      // keep the pier approach, the volleyball court and the beach bars clear
       if (Math.abs(z) < 12 || (Math.abs(x - COURT.x) < 10.5 && Math.abs(z - COURT.z) < 7)) continue;
+      if (bars.some(([bx, bz]) => Math.abs(x - bx) < 5.5 && Math.abs(z - bz) < 5.5)) continue;
       const parts = [
         { x, y: this.groundAt(x, z), z, w: 0.08, h: 2.3, d: 0.08, color: 0xeeeeee, kind: 'pole' },
         { x, y: this.groundAt(x, z) + 2.2, z, w: 2.6, h: 0.25, d: 2.6, color: col, kind: 'umbrella' },
       ];
       this.boxes.push(...parts);
       this.propSlots.umbrella.push({ x, y: this.groundAt(x, z), z, rot: (x * 12.99 + z * 78.23) % (Math.PI * 2), h: 2.45, tint: col, parts }); // no r(): keep the seeded layout
+      // a pair of loungers in its shade, feet to the sea (no r() here either)
+      if (((x * 7.31 + z * 3.17) % 1 + 1) % 1 < 0.75) {
+        for (const dz of [-0.75, 0.75]) this.addStreetProp('lounger', x + 0.4, z + dz, Math.PI / 2, { solid: false });
+      }
     }
     // lifeguard towers
     for (const z of [-200, -80, 90, 210]) {
@@ -903,6 +1067,15 @@ export class City {
       this.propSlots.lifeguard.push({ x, y, z, rot: Math.PI / 2, h: 4.8, parts });
       this.solids.add({ x0: x - 1.5, x1: x + 1.5, z0: z - 1.5, z1: z + 1.5, h: y + 4.6, y0: y + 2.2 });
     }
+    // swim rafts off the beach and marker buoys further out (no r(): keep the seeded layout)
+    for (const z of [-205, -95, 105, 215]) this.addStreetProp('raft', SHORE_X + 16, z, 0, { y: SEA_Y - 0.25 });
+    for (let k = 0; k < 18; k++) {
+      const x = SHORE_X + 70 + ((k * 61) % 230), z = -300 + ((k * 137) % 600);
+      if (Math.abs(z) < 40 && x < 500) continue; // not across the pier
+      this.addStreetProp('buoy', x, z, 0, { y: SEA_Y - 0.7 });
+    }
+    // moored yachts offshore
+    for (const [x, z, rot] of [[590, 140, 0.4], [560, -230, -0.9]]) this.addStreetProp('boat_yacht', x, z, rot, { y: SEA_Y - 1.4 });
     // breaking waves
     const ft = T.foamTexture(); ft.repeat.set(30, 1);
     this.foam = new THREE.Mesh(new THREE.PlaneGeometry(len + 40, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 2),
@@ -931,12 +1104,14 @@ export class City {
     }
     piles.count = k;
     this.root.add(piles);
+    this.pierParts = { deck, piles, rails: [] };
     // railings
     const rail = new THREE.MeshStandardMaterial({ color: 0xf5f2ea, roughness: 0.5 });
     for (const s of [-1, 1]) {
       const rm = new THREE.Mesh(new THREE.BoxGeometry(P.x1 - P.x0 - 34, 1, 0.12), rail);
       rm.position.set((P.x0 + P.x1 + 34) / 2, P.y + 0.5, s * P.hw);
       this.root.add(rm);
+      this.pierParts.rails.push(rm);
     }
     // the observation wheel: rim lights in rainbow LEDs, spokes, gondolas
     const wheel = new THREE.Group();
@@ -1157,7 +1332,7 @@ export class City {
       for (let k = 0; k < 9; k++) this.reeds.push({ x: MARSH.x + Math.cos(a) * R + (r() - 0.5) * 2.2, z: MARSH.z + Math.sin(a) * R + (r() - 0.5) * 2.2, h: 1 + r() * 1.3, lean: (r() - 0.5) * 0.3, rot: r() * 6.28 });
     }
     this.buildMarshPlants();
-    for (let k = 0; k < 6; k++) this.addPalm(x0 + 6 + r() * (W - 12), z0 + 2);
+    for (let k = 0; k < 6; k++) this.addPalm(x0 + 6 + r() * (W - 12), z0 + 2, 'yard');
     this.landmarks.push({ name: 'Saltgrass Marsh', x: MARSH.x, z: MARSH.z, icon: 'marsh' });
     this.fuelStops.push({ x: (D.x0 + D.x1) / 2, z: 96, r: 9, kind: 'boat', name: 'marsh dock' });
   }
@@ -1199,6 +1374,43 @@ export class City {
     this.root.add(reeds);
   }
 
+  /**
+   * Bus stops on the main avenues, newsstands on downtown corners, and the stand-alone landmark
+   * models (a lighthouse, a park bandshell, a marina clubhouse, a boardwalk arcade) with their
+   * box stand-ins. Spots are checked against everything solid already placed.
+   */
+  buildStreetExtras() {
+    for (const rd of [ROADS[2], ROADS[5]]) {
+      for (const p of [-180, -20, 140]) {
+        for (const s of [-1, 1]) {
+          const x = rd + s * 10.2, z = p;
+          if (this.clearAt(x, z, 2.2)) this.addStreetProp('busstop', x, z, Math.atan2(-s, 0));
+        }
+      }
+    }
+    for (const a of [-120, -40, 40, 120]) for (const b of [-120, -40, 40, 120]) {
+      const x = a + 10.5, z = b + 10.5;
+      if (this.clearAt(x, z, 1.4)) this.addStreetProp('newsstand', x, z, 0);
+    }
+    // the pier: lamp posts along both rails, snack shacks on the platform
+    for (let x = PIER.x0 + 40; x < PIER.x1; x += 14) for (const s of [-1, 1]) this.addStreetProp('pier_lamp', x, s * (PIER.hw - 0.5), 0, { y: PIER.y });
+    for (const [x, z] of [[426, 18], [426, -21]]) if (this.clearAt(x, z, 2.2)) this.addStreetProp('pier_shack', x, z, Math.PI / 2, { y: PIER.y });
+    for (const [name, x, z, rot] of LANDMARK_SPOTS) {
+      // a landmark clears the trees off its own spot (their small solids end up inside its own)
+      const R = Math.max(PROPS[name].w, PROPS[name].d) / 2 + 1;
+      if (!this.clearAt(x, z, R - 1, { props: false })) { console.warn('[shores] no room for', name, 'at', x, z); continue; }
+      this.palms = this.palms.filter((t) => Math.abs(t.x - x) > R || Math.abs(t.z - z) > R);
+      for (const k of ['umbrella', 'lounger', 'shrub']) {
+        const gone = this.propSlots[k].filter((t) => Math.abs(t.x - x) < R && Math.abs(t.z - z) < R);
+        if (!gone.length) continue;
+        const parts = new Set(gone.flatMap((t) => t.parts));
+        this.boxes = this.boxes.filter((b) => !parts.has(b));
+        this.propSlots[k] = this.propSlots[k].filter((t) => !gone.includes(t));
+      }
+      this.addStreetProp(name, x, z, rot);
+    }
+  }
+
   buildLamps() {
     for (const r of ROADS) {
       for (let p = -EDGE + 20; p < EDGE - 10; p += 40) {
@@ -1206,6 +1418,19 @@ export class City {
         for (const s of [-1, 1]) {
           this.lamps.push({ x: r + s * 8.3, z: p, ax: -s, az: 0 }); // along a road running in z
           this.lamps.push({ x: p, z: r + s * 8.3, ax: 0, az: -s }); // along a road running in x
+          // a litter bin a step along from every other lamp, facing the road
+          if ((Math.round(p / 40) + s) % 2 === 0) {
+            this.addStreetProp('bin', r + s * 8.6, p + 1.6, Math.atan2(-s, 0));
+            this.addStreetProp('bin', p + 1.6, r + s * 8.6, Math.atan2(0, -s));
+          } else if ((Math.round(p / 40) + Math.round(r / 80)) % 2 === 0) {
+            this.addStreetProp('hydrant', r + s * 8.0, p - 2.2, Math.atan2(-s, 0));
+            this.addStreetProp('hydrant', p - 2.2, r + s * 8.0, Math.atan2(0, -s));
+          }
+          // downtown: planters along the sidewalks
+          if (Math.abs(r) <= 120 && Math.abs(p) <= 120) {
+            this.addStreetProp('planter', r + s * 9.2, p + 9, 0);
+            this.addStreetProp('planter', p + 9, r + s * 9.2, 0);
+          }
         }
       }
     }
@@ -1250,6 +1475,7 @@ export class City {
       this.roofs.forEach((r, i) => {
         rm.setMatrixAt(i, m.compose(p.set(r.x, r.y + SLAB_H, r.z), q, s.set(r.w, r.h, r.d)));
         rm.setColorAt(i, c.setHex(r.color));
+        if (r.b) r.b.roof = [rm, i];
       });
       rm.castShadow = true;
       this.root.add(rm);
@@ -1266,12 +1492,14 @@ export class City {
     const hash = (x, z, k) => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
     const lite = this.quality === 'low';
     const solid = [], glass = [], awn = [], tanks = [];
-    const box = (list, x, y, z, w, h, d, col, ry = 0, rx = 0) => list.push({ x, y, z, w, h, d, col, ry, rx });
+    let owner = null; // the building the next details belong to, so useBuildings can hide them
+    const box = (list, x, y, z, w, h, d, col, ry = 0, rx = 0) => list.push({ x, y, z, w, h, d, col, ry, rx, b: owner });
     // the top tier of a stacked tower is the one with nothing above it
     const top = new Map();
     for (const b of this.bld) { const k = `${b.x.toFixed(1)},${b.z.toFixed(1)}`; top.set(k, Math.max(top.get(k) ?? -1, b.y)); }
     const trimW = new THREE.Color(0xf6f2ea);
     for (const b of this.bld) {
+      owner = b;
       const [, floorH, , kind] = b.style;
       const y0 = b.y, yt = b.y + b.h;
       const isTop = top.get(`${b.x.toFixed(1)},${b.z.toFixed(1)}`) === b.y;
@@ -1336,6 +1564,7 @@ export class City {
         q.setFromEuler(e.set(o.rx, o.ry, 0, 'YXZ'));
         im.setMatrixAt(i, m.compose(p.set(o.x, o.y, o.z), q, s.set(o.w, o.h, o.d)));
         if (colors && o.col) im.setColorAt(i, o.col);
+        if (o.b) (o.b.detail ??= []).push([im, i]);
       });
       im.castShadow = shadow; im.receiveShadow = true;
       im.userData.detail = true;
@@ -1554,7 +1783,7 @@ export class City {
     trunks.castShadow = crowns.castShadow = true;
     this.root.add(trunks, crowns);
     this.palmMeshes = [trunks, crowns];
-    this.propSlots.palm = P.map((t) => ({ x: t.x, y: this.groundAt(t.x, t.z), z: t.z, rot: t.rot, lean: t.lean, h: 9.8 * t.s }));
+    this.propSlots.palm = P.map((t) => ({ x: t.x, y: this.groundAt(t.x, t.z), z: t.z, rot: t.rot, lean: t.lean, h: 9.8 * t.s, ctx: t.ctx }));
   }
 
   /**
@@ -1566,9 +1795,24 @@ export class City {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     const white = new THREE.Color(), tc = new THREE.Color();
+    const jobs = [];
     for (const [name, slots] of Object.entries(this.propSlots)) {
-      const a = assets.prop(name);
-      if (!a || !slots.length || this.propsSwapped?.[name]) continue;
+      if (!assets.prop(name) || !slots.length || this.propsSwapped?.[name]) continue;
+      if (name !== 'palm') { jobs.push([name, name, slots]); continue; }
+      // trees: other species where they suit the spot, the coconut palm everywhere else
+      const by = {};
+      slots.forEach((t, i) => {
+        const mix = TREE_MIX[t.ctx] || TREE_MIX.street;
+        let u = (Math.sin(t.x * 7.13 + t.z * 3.71 + i * 0.37) * 43758.5453) % 1; u = u < 0 ? u + 1 : u;
+        let sp = 'palm';
+        for (const [n, w] of mix) { if (u < w) { sp = n; break; } u -= w; }
+        if (!assets.prop(sp)) sp = 'palm';
+        (by[sp] ??= []).push(sp === 'palm' ? t : { ...t, h: t.h * TREE_H[sp], lean: 0 });
+      });
+      for (const [sp, list] of Object.entries(by)) jobs.push([sp, 'palm', list]);
+    }
+    for (const [model, name, slots] of jobs) {
+      const a = assets.prop(model);
       for (const part of a.parts) {
         const im = new THREE.InstancedMesh(part.geometry, part.material, slots.length);
         slots.forEach((t, i) => {
@@ -1583,11 +1827,146 @@ export class City {
       }
       // hide the procedural copies
       if (name === 'palm') for (const pm of this.palmMeshes || []) pm.visible = false;
+      if (name !== model) { (this.propsSwapped ??= {})[name] = true; continue; }
       const dirty = new Set();
       for (const t of slots) for (const b of t.parts || []) if (b.im) { b.im.setMatrixAt(b.i, zero); dirty.add(b.im); }
       for (const im of dirty) im.instanceMatrix.needsUpdate = true;
       (this.propsSwapped ??= {})[name] = true;
     }
+    for (const [name, x, z] of LANDMARK_SPOTS) {
+      if (this.propsSwapped?.[name] && assets.prop(name) && !this.landmarks.some((l) => l.name === LANDMARK_NAMES[name])) this.landmarks.push({ name: LANDMARK_NAMES[name], x, z, icon: 'landmark' });
+    }
+    // props that only make sense as models: with no model (generation failed), no grey box either
+    const dirty = new Set();
+    for (const [name, slots] of Object.entries(this.propSlots)) {
+      if (!MODEL_ONLY.test(name) || assets.prop(name) || this.propsSwapped?.[name]) continue;
+      for (const t of slots) {
+        for (const b of t.parts || []) if (b.im) { b.im.setMatrixAt(b.i, zero); dirty.add(b.im); }
+        if (t.solid) { t.solid.x1 = t.solid.x0 - 1; t.solid.z1 = t.solid.z0 - 1; } // an empty footprint: nothing to bump into
+      }
+      (this.propsSwapped ??= {})[name] = true;
+    }
+    for (const im of dirty) im.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * Swap procedural building boxes for Tripo building models (js/assets.js) once they load. Each
+   * building has a type (house, hotel, mid, tower, police, heliport); a model named bld_<type>N
+   * (any N) or a landmark (LANDMARK_BUILDINGS) stands in for it, stretched to the box so its
+   * facades sit where the box's did. Collision, signs, neon trims and roof props stay as they
+   * are; the box's own cornices, ledges, balconies and awnings (and a house's pitched roof) go.
+   * A model whose proportions are too far from the box (more than about 2× on any axis) is not
+   * used there, so it never looks squashed. At night a model's dark/blue window glass lights up
+   * (nightWindows), floor by floor.
+   */
+  /**
+   * types: which building types get model variants (null: all); landmarks: which landmark models
+   * to use (null: all).
+   */
+  useBuildings(assets, types = null, landmarks = null) {
+    if (this.buildingsSwapped) return;
+    const variants = {};
+    for (const name of assets.props.keys()) {
+      const m = /^bld_([a-z]+)\d*$/.exec(name);
+      if (m && (!types || types.includes(m[1]))) (variants[m[1]] ??= []).push(name);
+    }
+    // landmarks: one building each, picked by a rule
+    const pick = {};
+    const singles = this.bld.filter((b) => b.base && b.type && !this.bld.some((o) => o !== b && !o.base && o.x === b.x && o.z === b.z));
+    const maxBy = (list, f) => list.reduce((a, b) => (!a || f(b) > f(a) ? b : a), null);
+    for (const [name, rule] of Object.entries(LANDMARK_BUILDINGS)) {
+      if (!assets.prop(name) || (landmarks && !landmarks.includes(name))) continue;
+      const b = maxBy(singles.filter((x) => x.type === rule.type && !x.lm), rule.score);
+      if (b) { b.lm = name; pick[name] = true; if (LANDMARK_NAMES[name]) this.landmarks.push({ name: LANDMARK_NAMES[name], x: b.x, z: b.z, icon: 'landmark' }); }
+    }
+    if (!Object.keys(variants).length && !Object.keys(pick).length) return;
+    const hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const groups = new Map(); // model name -> [{ b, rot }]
+    for (const b of this.bld) {
+      if (!b.type) continue;
+      let name = b.lm;
+      const rot = b.type === 'hotel' ? Math.PI / 2 : b.type === 'police' ? Math.PI / 2 : hash(b.x, b.z) < 0.5 ? 0 : Math.PI;
+      if (!name) {
+        const list = (variants[b.type] || []).filter((n) => {
+          const a = assets.prop(n), turned = Math.abs(Math.sin(rot)) > 0.5;
+          const kx = (turned ? b.d : b.w) / a.size.x, kz = (turned ? b.w : b.d) / a.size.z, ky = b.h / a.size.y;
+          const lo = Math.min(kx, ky, kz), hi = Math.max(kx, ky, kz);
+          return hi / lo < 2.2;
+        });
+        if (!list.length) continue;
+        name = list[Math.floor(hash(b.x + 3.1, b.z - 7.7) * list.length)];
+      }
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push({ b, rot });
+    }
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0), up = new THREE.Vector3(0, 1, 0);
+    const dirty = new Set();
+    for (const [name, list] of groups) {
+      const a = assets.prop(name);
+      for (const part of a.parts) {
+        const im = new THREE.InstancedMesh(part.geometry, nightWindows(part.material, this.uNight), list.length);
+        list.forEach(({ b, rot }, i) => {
+          const turned = Math.abs(Math.sin(rot)) > 0.5;
+          q.setFromAxisAngle(up, rot);
+          sc.set((turned ? b.d : b.w) / a.size.x, b.h / a.size.y, (turned ? b.w : b.d) / a.size.z);
+          im.setMatrixAt(i, m.compose(p.set(b.x, b.y, b.z), q, sc));
+        });
+        im.castShadow = true; im.receiveShadow = true;
+        im.computeBoundingSphere();
+        this.root.add(im);
+      }
+      for (const { b } of list) {
+        this.buildings.setMatrixAt(this.bld.indexOf(b), zero); dirty.add(this.buildings);
+        for (const [dm, i] of [...(b.detail || []), ...(b.roof ? [b.roof] : [])]) { dm.setMatrixAt(i, zero); dirty.add(dm); }
+      }
+    }
+    for (const im of dirty) im.instanceMatrix.needsUpdate = true;
+    this.buildingsSwapped = true;
+    console.info('[shores] buildings:', [...groups].map(([n, l]) => `${n}×${l.length}`).join(', '));
+  }
+
+  /**
+   * The pier walkway from Tripo deck sections (assets: pier_section, long axis along x), tiled
+   * from the beach to the platform in place of the plain deck, its pilings and rails. The model's
+   * deck top (spec.deck: share of its height, measured in prep) sits where the walkable deck is,
+   * so the pilings run down into the sea; collision is the same box as before.
+   */
+  /** On a park lawn (for footstep sounds)? */
+  isGrass(x, z) {
+    const i = ROADS.findIndex((r, k) => k < N - 1 && x > r && x < ROADS[k + 1]);
+    const j = ROADS.findIndex((r, k) => k < N - 1 && z > r && z < ROADS[k + 1]);
+    if (i < 0 || j < 0 || blockKind(i, j) !== 'park') return false;
+    const m = HALF_ROAD + 3;
+    return x > ROADS[i] + m && x < ROADS[i + 1] - m && z > ROADS[j] + m && z < ROADS[j + 1] - m;
+  }
+
+  usePier(assets) {
+    const a = assets.prop('pier_section');
+    if (!a || this.pierSwapped) return;
+    const P = PIER, len = P.x1 - P.x0, W = P.hw * 2;
+    const deckK = a.spec.deck ?? 0.8;
+    // as wide as the deck; tall enough for a 1.1 m railing above it (pilings run down into the sea)
+    const kz = W / a.size.z, ky = 1.1 / ((1 - deckK) * a.size.y);
+    const n = Math.max(1, Math.round(len / (a.size.x * kz)));
+    const kx = len / n / a.size.x;
+    const base = P.y - deckK * a.size.y * ky;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(kx, ky, kz);
+    for (const part of a.parts) {
+      const im = new THREE.InstancedMesh(part.geometry, part.material, n);
+      for (let i = 0; i < n; i++) im.setMatrixAt(i, m.compose(p.set(P.x0 + (i + 0.5) * len / n, base, 0), q, sc));
+      im.castShadow = true; im.receiveShadow = true;
+      im.computeBoundingSphere();
+      this.root.add(im);
+    }
+    const { deck, piles, rails } = this.pierParts;
+    deck.visible = false;
+    for (const rm of rails) rm.visible = false;
+    // the platform keeps its own pilings: hide only the walkway's
+    const mm = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), v = new THREE.Vector3();
+    for (let i = 0; i < piles.count; i++) { piles.getMatrixAt(i, mm); v.setFromMatrixPosition(mm); if (v.x < P.px0) piles.setMatrixAt(i, zero); }
+    piles.instanceMatrix.needsUpdate = true;
+    this.pierSwapped = true;
   }
 
   buildSea() {

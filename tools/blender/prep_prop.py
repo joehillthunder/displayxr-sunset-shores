@@ -39,7 +39,9 @@ for o in list(sc.objects):
         bpy.data.objects.remove(o, do_unlink=True)
 
 if a.yaw:
-    ob.rotation_euler.z = math.radians(a.yaw)
+    ob.rotation_mode = 'XYZ'  # glTF imports use quaternions, which ignore rotation_euler
+    ob.rotation_euler = (0, 0, math.radians(a.yaw))
+    ob.select_set(True)
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
 
 # base on the ground, centred (Blender z up; glTF exports it as y up)
