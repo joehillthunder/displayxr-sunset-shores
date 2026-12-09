@@ -58,6 +58,9 @@ export const Assets = {
     return this.ready;
   },
 
+  /** An asset-relative path ('portraits/kai.webp') as a URL, or null. */
+  url(path) { return path ? new URL(path, BASE).href : null; },
+
   onReady(f) { this.listeners.push(f); if (this.manifest && this.chars.size) f(this); },
 
   /** A fresh, independently posable copy of a character, or null. */

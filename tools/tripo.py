@@ -2,6 +2,7 @@
 
   python tools/tripo.py NAME "prompt" [--out assets/_raw] [--faces 40000] [--negative "..."]
 
+Prints the account balance before and after (1 credit = US$0.01).
 Steps: text-to-model -> rig-check (free) -> rig (biped, Mixamo bone names, GLB) -> download.
 Writes OUT/NAME.glb and OUT/NAME.json (task ids, prompt, credits used). The API key comes from
 the BLENDERMCP_TRIPO_API_KEY or TRIPO_API_KEY environment variable (or, on Windows, the user
@@ -45,6 +46,14 @@ def call(method, path, body=None):
     return d['data']
 
 
+def balance():
+    """Credits left on the account (1 credit = US$0.01)."""
+    try:
+        return float(call('GET', '/account/balance').get('balance'))
+    except SystemExit:
+        return None
+
+
 def wait(task_id, label):
     t0 = time.time()
     while True:
@@ -64,10 +73,12 @@ def main():
     ap.add_argument('--out', default='assets/_raw')
     ap.add_argument('--faces', type=int, default=40000)
     ap.add_argument('--negative', default='weapon, gun, logo, text, letters, multiple people, base, pedestal, platform')
-    ap.add_argument('--texture', default='detailed')
+    ap.add_argument('--texture', default='detailed', help='standard is cheaper; fine for peds at 512 px')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     log = {'name': a.name, 'prompt': a.prompt, 'negative': a.negative}
+    b0 = balance()
+    print(f'{a.name}: balance {b0} credits', flush=True)
 
     print(f'{a.name}: generating', flush=True)
     gen = call('POST', '/generation/text-to-model', {
@@ -95,6 +106,10 @@ def main():
     dst = os.path.join(a.out, a.name + '.glb')
     urllib.request.urlretrieve(url, dst)
     log['file'] = dst; log['kb'] = round(os.path.getsize(dst) / 1024)
+    b1 = balance()
+    if b0 is not None and b1 is not None:
+        log['credits_spent'] = round(b0 - b1, 2); log['balance_after'] = b1
+        print(f'{a.name}: spent {b0 - b1:.0f} credits (${(b0 - b1) / 100:.2f}), {b1:.0f} left', flush=True)
     with open(os.path.join(a.out, a.name + '.json'), 'w', encoding='utf-8') as f:
         json.dump(log, f, indent=2)
     print(f'{a.name}: saved {dst} ({log["kb"]} KB)', flush=True)

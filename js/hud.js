@@ -5,6 +5,7 @@
 import { ROADS, HALF_ROAD, EDGE, SHORE_X, PIER, N, blockKind, JETTY, MARSH, marshR, RAMPS } from './city.js';
 import { fmt, clamp } from './util.js';
 import { portrait } from './people.js';
+import { Assets } from './assets.js';
 
 const X0 = -330, Z0 = -330, MW = 840, MH = 660;
 
@@ -38,6 +39,24 @@ export class HUD {
     });
     const k = document.createElement('div'); k.className = 'hint'; k.textContent = 'X · switch'; this.heroEl.append(k);
     this.heroHint = k;
+    // a rigged model ships with a rendered portrait (tools/blender/portrait.py): paint it over
+    // the procedural face once it loads, on the hero's colour
+    Assets.onReady(() => game.players.forEach((p, i) => {
+      const url = Assets.url(Assets.chars.get(p.name.toLowerCase())?.spec?.portrait);
+      if (!url) return;
+      const img = new Image();
+      img.onload = () => {
+        const c = this.heroChips[i].querySelector('canvas'), g = c.getContext('2d'), S = c.width;
+        g.save(); g.clearRect(0, 0, S, S);
+        g.beginPath(); g.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); g.clip();
+        const bg = g.createRadialGradient(S / 2, S * 0.4, S * 0.1, S / 2, S / 2, S * 0.7);
+        bg.addColorStop(0, '#ffffff'); bg.addColorStop(0.25, p.color); bg.addColorStop(1, '#0b1020');
+        g.fillStyle = bg; g.fillRect(0, 0, S, S);
+        g.drawImage(img, 0, 0, S, S);
+        g.restore();
+      };
+      img.src = url;
+    }));
   }
 
   paintCity() {
