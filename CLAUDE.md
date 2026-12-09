@@ -25,6 +25,10 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
   lamps (red texels at the rear, bright texels in the headlamp zone at night). Raised emblem *geometry* can't be
   de-badged: check fronts/rears with a render before shipping.
 - Tripo costs (1 credit = $0.01; balance: GET `/v3/account/balance`): model 20 (standard tex) / 30 (detailed), rig 25.
+- Boats: `FIT` in `js/boats.js` fits each Tripo hull at its own proportions (uniform scale, real draft, `flip`
+  for models built facing backwards) and moves the rider's seat onto the model's cushion (numbers measured in
+  Blender by ray-casting onto the model). The hull floats on a buoyancy spring, rises onto the plane, banks into
+  turns and rocks on the swell; the rider (`Person.rideBoat`) leans with surge and turns and keeps the head level.
 - Rigged characters keep the game's animation: `Person.useSkin(name)` hides the procedural meshes and `RigAdapter`
   copies the jointed figure's rotations onto bones matched by name (Mixamo, Tripo or Blender naming).
 - **Deploy = push to `main`** (Pages from the main root, `.nojekyll`; the gh token lacks `workflow` scope).

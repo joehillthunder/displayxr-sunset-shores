@@ -133,7 +133,7 @@ class Player {
       // the hero rides in the open: parented to the seat, posed sitting or standing
       v.model.seat.add(per.group);
       per.x = per.y = per.z = 0; per.yaw = 0; per.vx = per.vz = per.vy = 0;
-      per.riding = v.spec.pose; per.swimming = false;
+      per.riding = v.model.pose || v.spec.pose; per.rideBoat = v; per.swimming = false;
     } else per.group.visible = false;
     g.audio?.blip(660, 0.08);
     const L = (a) => g.input.label(a);
@@ -152,7 +152,7 @@ class Player {
     if (v.kind === 'boat') {
       // step off onto a dock if one side has one, else drop into the water
       this.game.scene.add(p.group);
-      p.riding = null;
+      p.riding = null; p.rideBoat = null;
       const city = this.game.city;
       if (city.waterAt(v.x + lx * off, v.z + lz * off, 0.25) !== null && city.waterAt(v.x - lx * off, v.z - lz * off, 0.25) === null) { lx = -lx; lz = -lz; }
     }

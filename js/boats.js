@@ -18,9 +18,9 @@ import { Assets } from './assets.js';
 
 // Original names only. max in m/s, accel m/s², turn rad/s at speed, grip = sideways decay /s.
 export const BOATS = {
-  speedboat: { name: 'Riptide 24 Speedboat', L: 6.6, W: 2.4, max: 33, accel: 8.5, turn: 1.05, grip: 1.5, mass: 1600, seat: [0, 0.55, -0.6], pose: 'sit' },
-  jetski: { name: 'Wavecat Jet Ski', L: 3.2, W: 1.15, max: 30, accel: 13, turn: 1.9, grip: 2.4, mass: 420, seat: [0, 0.62, -0.35], pose: 'stand' },
-  fanboat: { name: 'Gladeskimmer Fan-boat', L: 4.8, W: 2.4, max: 21, accel: 8, turn: 1.35, grip: 1.1, mass: 900, seat: [0, 1.35, -0.4], pose: 'sit' },
+  speedboat: { name: 'Riptide 24 Speedboat', L: 4.6, W: 3.0, max: 33, accel: 8.5, turn: 1.05, grip: 1.5, mass: 1600, seat: [0, 0.55, -0.6], pose: 'sit' },
+  jetski: { name: 'Wavecat Jet Ski', L: 3.0, W: 1.2, max: 30, accel: 13, turn: 1.9, grip: 2.4, mass: 420, seat: [0, 0.62, -0.35], pose: 'straddle' },
+  fanboat: { name: 'Gladeskimmer Fan-boat', L: 4.8, W: 2.0, max: 21, accel: 8, turn: 1.35, grip: 1.1, mass: 900, seat: [0, 1.35, -0.4], pose: 'sit' },
 };
 
 /** Sea swell height at (x, z), time t: three crossing waves; a gentle ripple on the marsh. */
@@ -158,24 +158,35 @@ export function buildBoatModel(type, color) {
 }
 
 /**
- * Swap a boat's procedural hull for its Tripo model (assets: boat_<type>) once it loads: scaled to
- * the hull's length, sunk to its draft, the white body lightly washed with the boat's colour. The
- * seat (the rider sits there), the rudders and the nav light stay procedural (the model has its own fan).
+ * Swap a boat's procedural hull for its Tripo model (assets: boat_<type>) once it loads. Each model
+ * is scaled uniformly (its own proportions, not stretched to the old hull), sunk so the waterline
+ * sits at a real draft, turned if it was modelled facing backwards, and the rider's seat moved
+ * onto the model's own seat cushion. Seat and draft numbers were measured in Blender by casting
+ * rays down onto each model, in model units (length 1, keel at 0):
+ *   seat: [across, cushion height, along (+ = toward the stern in Blender's -Y/+Y sense)]
+ * The rudders and the nav light stay procedural (the fan-boat model has its own fan).
  */
-const DRAFT = { speedboat: 0.55, jetski: 0.4, fanboat: 0.3 };
+const FIT = {
+  speedboat: { len: 4.6, draft: 0.5, seat: [-0.17, 0.28, 0.04], pose: 'sit' },
+  jetski: { len: 3.0, draft: 0.3, flip: true, seat: [0, 0.272, -0.05], pose: 'straddle' },
+  fanboat: { len: 4.8, draft: 0.17, seat: [0, 0.124, -0.06], pose: 'sit' },
+};
+/** How far the seat anchor (the rider's feet origin) sits below the cushion, per pose. */
+const HIP_DROP = { sit: 0.38, straddle: 0.45, stand: 0 };
 export function useBoatBody(M, type, color) {
   if (M.worn) return true;
   const a = Assets.prop('boat_' + type);
   if (!a) return false;
-  const S = BOATS[type];
+  const F = FIT[type] || { len: BOATS[type].L, draft: 0.5 };
   const r = M.rudders ?? M.rudder;
   const keep = new Set([M.seat, ...(Array.isArray(r) ? r : r ? [r] : [])]);
   for (const o of M.body.children) if (!keep.has(o) && !(o.material === M.nav)) o.visible = false;
-  const k = S.L / a.size.z;
+  const k = F.len / a.size.z;
   const wash = new THREE.Color(1, 1, 1).lerp(new THREE.Color(color), 0.3);
   const g = new THREE.Group();
   g.scale.setScalar(k);
-  g.position.y = -(DRAFT[type] ?? 0.5);
+  g.position.y = -F.draft;
+  if (F.flip) g.rotation.y = Math.PI;
   for (const part of a.parts) {
     const mat = part.material.clone();
     if (mat.color) mat.color.multiply(wash);
@@ -184,6 +195,12 @@ export function useBoatBody(M, type, color) {
     g.add(mesh);
   }
   M.body.add(g);
+  if (F.seat) {
+    // model (Blender) → boat body: x across, height up, Blender +Y is the stern (glTF -Z)
+    const [bx, bz, by] = F.seat, sgn = F.flip ? -1 : 1;
+    M.pose = F.pose;
+    M.seat.position.set(sgn * bx * k, bz * k - F.draft - (HIP_DROP[F.pose] ?? 0.38), -sgn * by * k);
+  }
   M.worn = true;
   return true;
 }
@@ -207,7 +224,8 @@ export class Boat {
     this.vy = 0;
     this.yaw = yaw; this.yawRate = 0;
     this.vx = 0; this.vz = 0; this.vf = 0; this.slip = 0;
-    this.pitch = 0; this.roll = 0;
+    this.pitch = 0; this.roll = 0; this.pitchV = 0; this.rollV = 0;
+    this.acc = 0; this.lat = 0; // smoothed forward and sideways acceleration (the rider leans with them)
     this.health = 100;
     this.driver = null;
     this.siren = false;
@@ -319,20 +337,38 @@ export class Boat {
         if (this.driver === 'player' && air > 0.6) this.game.onStunt?.('air', { air, boat: this });
       }
     } else {
-      // ride the swell; a fast hull meeting a rising crest leaves the water
+      // floating: buoyancy pulls the hull toward the surface like a spring, the water damps it,
+      // so it heaves and settles instead of being glued to the waves. A planing hull rides a
+      // little higher; a fast hull meeting a rising crest leaves the water.
       const rise = (surf - (this.lastSurf ?? surf)) / dt;
-      this.y += (surf - this.y) * Math.min(1, dt * 10);
-      if (rise > 1.6 && Math.abs(vf) > 16 && this.type !== 'fanboat') { this.vy = rise * 1.4; this.air = 0.001; }
-      // pitch from the swell under bow and stern, plus squat under power
-      const L = S.L * 0.45;
-      const hb = swell(this.x + fx * L, this.z + fz * L, t, this.marsh), hs = swell(this.x - fx * L, this.z - fz * L, t, this.marsh);
       const plane = clamp(vf / S.max, 0, 1);
-      const want = -Math.atan2(hb - hs, 2 * L) - 0.08 * thr * (1 - plane) - 0.05 * plane;
-      this.pitch += (want - this.pitch) * Math.min(1, dt * 5);
+      const lift = 0.12 * plane * plane;
+      this.vy += (38 * (surf + lift - this.y) - 7 * this.vy) * dt;
+      this.y += this.vy * dt;
+      if (rise > 1.6 && Math.abs(vf) > 16 && this.type !== 'fanboat') { this.vy = rise * 1.4; this.air = 0.001; }
+      // pitch: the swell under bow and stern; the bow climbs while getting onto the plane
+      // (the "hump", strongest around a quarter of top speed) then levels off; easing off at
+      // speed drops the bow
+      const L = S.L * 0.45, B = S.W * 0.45;
+      const hb = swell(this.x + fx * L, this.z + fz * L, t, this.marsh), hs = swell(this.x - fx * L, this.z - fz * L, t, this.marsh);
+      const hump = Math.max(0, thr) * Math.exp(-(((plane - 0.25) / 0.17) ** 2));
+      const settle = thr <= 0 && plane > 0.3 ? 0.05 * plane : 0;
+      const wantP = -Math.atan2(hb - hs, 2 * L) - 0.17 * hump - 0.035 * plane + settle;
+      this.pitchV += (30 * (wantP - this.pitch) - 6 * this.pitchV) * dt;
+      this.pitch += this.pitchV * dt;
+      // roll: a planing hull banks INTO the turn (a jet ski hardest), plus the swell side to side
+      const hl = swell(this.x - rx * B, this.z - rz * B, t, this.marsh), hr = swell(this.x + rx * B, this.z + rz * B, t, this.marsh);
+      const bank = clamp(-this.yawRate * Math.abs(vf) * 0.022, -0.35, 0.35) * (this.type === 'jetski' ? 1.3 : this.type === 'fanboat' ? 0.4 : 1);
+      const wantR = bank + Math.atan2(hl - hr, 2 * B) * 0.8; // water higher on the right lifts that side: tips left
+      this.rollV += (26 * (wantR - this.roll) - 5 * this.rollV) * dt;
+      this.roll += this.rollV * dt;
     }
     this.lastSurf = surf;
-    const lat = clamp(this.yawRate * vf * 0.02, -0.3, 0.3) * (this.type === 'jetski' ? 1.4 : 1);
-    this.roll += (lat - this.roll) * Math.min(1, dt * 4);
+    // what the rider feels: surge (speeding up / slowing down) and the sideways pull in a turn
+    const k = Math.min(1, dt * 6);
+    this.acc += (((vf - (this.lastVf ?? vf)) / Math.max(dt, 1e-3)) - this.acc) * k;
+    this.lat += (this.yawRate * vf - this.lat) * k;
+    this.lastVf = vf;
     this.fanA += dt * (this.driver ? 10 + Math.abs(thr) * 40 : 0);
 
     if (this.health <= 0 && !this.dead) {

@@ -585,7 +585,8 @@ export class Person {
   ridePose() {
     const M = this.model, L = M.limbs, P = M.pose;
     P.rotation.set(0, 0, 0); P.position.set(0, 0, 0);
-    M.hips.rotation.set(0, 0, 0); M.chest.rotation.set(0.12, 0, 0); M.neck.rotation.x = -0.1; M.head.rotation.y = 0;
+    M.hips.rotation.set(0, 0, 0); M.chest.rotation.set(0.12, 0, 0); M.neck.rotation.x = -0.1; M.head.rotation.set(0, 0, 0);
+    L.hipL.rotation.z = L.hipR.rotation.z = 0;
     if (this.riding === 'lounge') {
       // stretched out: lying back, legs out along the lounger, hands behind the head
       M.hips.position.y = 0.42;
@@ -605,7 +606,16 @@ export class Person {
       L.elbowL.rotation.x = L.elbowR.rotation.x = -0.8;
       return;
     }
-    if (this.riding === 'stand') {
+    if (this.riding === 'straddle') {
+      // astride a jet ski: knees out round the seat, feet in the footwells, hands on the bars
+      M.hips.position.y = 0.52;
+      L.hipL.rotation.x = L.hipR.rotation.x = -1.05; L.hipL.rotation.z = 0.32; L.hipR.rotation.z = -0.32;
+      L.kneeL.rotation.x = L.kneeR.rotation.x = 1.55;
+      L.footL.rotation.x = L.footR.rotation.x = 0.25;
+      M.chest.rotation.x = 0.3;
+      L.armL.rotation.set(-1.15, 0, 0.32); L.armR.rotation.set(-1.15, 0, -0.32);
+      L.elbowL.rotation.x = L.elbowR.rotation.x = -0.45;
+    } else if (this.riding === 'stand') {
       M.hips.position.y = 0.82;
       L.hipL.rotation.x = L.hipR.rotation.x = -0.55; L.kneeL.rotation.x = L.kneeR.rotation.x = 0.95;
       L.footL.rotation.x = L.footR.rotation.x = -0.35;
@@ -615,8 +625,22 @@ export class Person {
       L.hipL.rotation.x = L.hipR.rotation.x = -1.45; L.kneeL.rotation.x = L.kneeR.rotation.x = 1.4;
       L.footL.rotation.x = L.footR.rotation.x = 0;
     }
-    L.armL.rotation.set(-1.1, 0, 0.12); L.armR.rotation.set(-1.1, 0, -0.12);
-    L.elbowL.rotation.x = L.elbowR.rotation.x = -0.5;
+    if (this.riding !== 'straddle') {
+      L.armL.rotation.set(-1.1, 0, 0.12); L.armR.rotation.set(-1.1, 0, -0.12);
+      L.elbowL.rotation.x = L.elbowR.rotation.x = -0.5;
+    }
+    // the body follows the boat's motion: pushed back when it surges, thrown forward when it
+    // slows, leaning into the turn against the sideways pull, and the head held level while
+    // the hull rolls under it
+    const b = this.rideBoat;
+    if (b) {
+      const surge = clamp(-b.acc * 0.012, -0.22, 0.18);
+      const side = clamp(b.lat * 0.012, -0.3, 0.3);
+      M.chest.rotation.x += surge;
+      M.chest.rotation.z = side * 0.6 - b.roll * 0.35;
+      M.head.rotation.z = -b.roll * 0.5 - side * 0.3;
+      M.neck.rotation.x -= surge * 0.6 + b.pitch * 0.5;
+    }
   }
 
   /** Swimming: front crawl, body flat in the water, rolling with each stroke. */
