@@ -277,6 +277,19 @@ export class Stage {
         this.aoPass = new GTAOPass(this.scene, camera, vp.width, vp.height);
         this.aoPass.updateGtaoMaterial({ radius: 1.4, distanceExponent: 1.6, thickness: 2, scale: 1.2, samples: 12 });
         this.aoPass.blendIntensity = 0.85;
+        // The AO prepass draws the scene with its own depth/normal material, so it ignores each
+        // mesh's own shader, opacity and blending. Glows, light streaks laid flat by a vertex
+        // shader, and fade-to-0 blur discs (boat props, rotors) came out as solid black squares,
+        // mostly over the water. A transparent mesh that writes no depth can't occlude anything
+        // on screen either, so keep it out of the prepass (three hides only points and lines).
+        const ao = this.aoPass, base = ao.overrideVisibility.bind(ao);
+        ao.overrideVisibility = () => {
+          base();
+          ao.scene.traverse((o) => {
+            const m = o.isMesh && (Array.isArray(o.material) ? o.material[0] : o.material);
+            if (m && m.transparent && !m.depthWrite) o.visible = false;
+          });
+        };
         this.composer.addPass(this.aoPass);
       }
       this.bloomPass = new UnrealBloomPass(new THREE.Vector2(vp.width, vp.height), P.strength, P.radius, P.threshold);
