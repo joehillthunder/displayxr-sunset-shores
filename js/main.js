@@ -12,6 +12,7 @@ import { Game } from './game.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { Assets } from './assets.js';
+import { useCarBody } from './vehicles.js';
 
 const P = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -50,6 +51,7 @@ function boot() {
   Assets.onReady(() => {
     for (const h of game.players) h.person.useSkin(h.name.toLowerCase());
     game.city.useProps(Assets);
+    for (const v of game.vehicles) if (v.kind === 'car') useCarBody(v.model, v.type, v.color);
     for (const p of game.peds.list) game.peds.skin(p);
   });
   window.shores = { game, stage, audio, assets: Assets, attract: { start: () => startTrailer(), exit: () => exitTrailer() } };

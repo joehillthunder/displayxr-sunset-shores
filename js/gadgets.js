@@ -13,7 +13,7 @@
 
 import * as THREE from 'three';
 import { clamp } from './util.js';
-import { paintMaterial } from './vehicles.js';
+import { repaint } from './vehicles.js';
 
 export const GADGETS = [
   { id: 'fireworks', name: 'Firework Launcher', color: '#ffb000', cool: 0.35, icon: '🎆', tip: 'Shells burst over the street' },
@@ -503,7 +503,7 @@ export class Gadgets {
         if (Math.abs(al) < v.spec.L / 2 + 0.2 && Math.abs(sd) < v.spec.W / 2 + 0.2 && s.y > v.y && s.y < v.y + v.spec.roof + 0.3) { hit = v; break; }
       }
       if (hit) {
-        hit.model.paintMesh.material = paintMaterial(s.hex);
+        repaint(hit.model, s.hex);
         hit.color = s.hex;
         this.splash(s.x, s.y, s.z, s.hex);
         if (hit.spec.police && !g.auto) g.police.crime('Paint-bombed a police car', 1);

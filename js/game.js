@@ -6,7 +6,7 @@ import { City, ROADS, N, LANE, neighbours, nodePos, nearestNode, SEA_Y, EDGE } f
 import { Daylight } from './sky.js';
 import { Car, Heli, TRAFFIC_TYPES } from './vehicles.js';
 import { Boat, BOATS } from './boats.js';
-import { PAINTS, paintMaterial } from './vehicles.js';
+import { PAINTS, repaint } from './vehicles.js';
 import { Person, Pedestrians, randomLook } from './people.js';
 import { Gadgets } from './gadgets.js';
 import { Parkour, ParkourDemo } from './parkour.js';
@@ -473,7 +473,7 @@ export class Game {
     this.sprayT = 10;
     let hex = v.color;
     while (hex === v.color) hex = PAINTS[Math.floor(Math.random() * PAINTS.length)];
-    v.model.paintMesh.material = paintMaterial(hex);
+    repaint(v.model, hex);
     v.color = hex;
     this.money = Math.max(0, this.money - 250);
     for (let k = 0; k < 40; k++) {

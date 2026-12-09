@@ -152,5 +152,81 @@
       ],
       "prompt": "A single wooden lifeguard tower as a 3D game asset: a small raised hut painted pastel pink and white with a slanted roof, an open front window, standing on four white wooden legs with diagonal braces and a ramp of steps up to it, isolated, realistic, no text or signs."
     }
+  },
+  "vehicles": {
+    "vela": {
+      "file": "vehicles/vela.glb",
+      "wheels": {
+        "front": 1.301,
+        "rear": -1.283,
+        "r": 0.31
+      },
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/blender/prep_vehicle.py --flip (fitted to CARS, wheels cut, de-badged)",
+      "tripo_tasks": [
+        "fd24b086-ede7-4fce-91b2-406d3872ee92"
+      ],
+      "prompt": "A low, sleek two-door sports coupe with a long hood, smooth curved fenders, a fastback roofline and a small rear lip spoiler, painted glossy pure white with tinted black windows and dark grey sporty rims. 3D game asset of a complete car, an original design not based on any real manufacturer, with no badges, logos or text, four wheels with dark tyres, clean realistic proportions, side profile clearly readable, isolated, photoreal materials, glossy"
+    },
+    "brisa": {
+      "file": "vehicles/brisa.glb",
+      "wheels": {
+        "front": 1.444,
+        "rear": -1.29,
+        "r": 0.359
+      },
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/blender/prep_vehicle.py (fitted to CARS, wheels cut, de-badged)",
+      "tripo_tasks": [
+        "a4affe58-5842-4440-b31c-c44ad0afd7ff"
+      ],
+      "prompt": "A modern four-door mid-size family sedan with a gently sloping roof and short trunk, painted glossy pure white with dark tinted windows, black lower trim and silver alloy rims. 3D game asset of a complete car, an original design not based on any real manufacturer, with no badges, logos or text, four wheels with dark tyres, clean realistic proportions, side profile clearly readable, isolated, photoreal materials, glossy"
+    },
+    "montaro": {
+      "file": "vehicles/montaro.glb",
+      "wheels": {
+        "front": 1.472,
+        "rear": -1.421,
+        "r": 0.42
+      },
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/blender/prep_vehicle.py --flip (fitted to CARS, wheels cut, de-badged)",
+      "tripo_tasks": [
+        "154e5dee-133e-47c8-a069-5b62de56f0cc"
+      ],
+      "prompt": "A modern five-door mid-size SUV with a tall boxy body, roof rails and black plastic wheel-arch cladding, painted glossy pure white with dark tinted windows and silver alloy rims. 3D game asset of a complete car, an original design not based on any real manufacturer, with no badges, logos or text, four wheels with dark tyres, clean realistic proportions, side profile clearly readable, isolated, photoreal materials, glossy"
+    },
+    "hauler": {
+      "file": "vehicles/hauler.glb",
+      "wheels": {
+        "front": 1.752,
+        "rear": -1.443,
+        "r": 0.42
+      },
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/blender/prep_vehicle.py --flip (fitted to CARS, wheels cut, de-badged)",
+      "tripo_tasks": [
+        "60d5738e-9387-4c20-b186-c0dc5416b62c"
+      ],
+      "prompt": "A modern panel delivery van with a tall boxy cargo body, a short sloping hood, sliding side door and no side windows in the cargo area, painted glossy pure white with black bumpers and steel wheels. 3D game asset of a complete car, an original design not based on any real manufacturer, with no badges, logos or text, four wheels with dark tyres, clean realistic proportions, side profile clearly readable, isolated, photoreal materials, glossy"
+    },
+    "patrol": {
+      "file": "vehicles/patrol.glb",
+      "wheels": {
+        "front": 1.477,
+        "rear": -1.36,
+        "r": 0.361
+      },
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/blender/prep_vehicle.py (fitted to CARS, wheels cut, de-badged)",
+      "tripo_tasks": [
+        "0e4fe71d-e5b9-4d38-805d-5b49acf80f16"
+      ],
+      "prompt": "A modern four-door police patrol sedan with a black body and white front doors, a black push bar on the front bumper, dark tinted windows and black steel rims, no light bar on the roof, no writing. 3D game asset of a complete car, an original design not based on any real manufacturer, with no badges, logos or text, four wheels with dark tyres, clean realistic proportions, side profile clearly readable, isolated, photoreal materials, glossy"
+    },
+    "cab": {
+      "file": "vehicles/brisa.glb",
+      "wheels": {
+        "front": 1.444,
+        "rear": -1.29,
+        "r": 0.359
+      },
+      "source": "the Brisa body; the taxi sign stays procedural"
+    }
   }
 }

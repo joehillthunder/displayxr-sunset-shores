@@ -4,7 +4,9 @@
 // resampled densely and then sculpted: the body tucks in at the sill, rounds off in plan at the
 // nose and tail and leans in above the beltline, and the glasshouse tapers toward the roof. Creased
 // normals keep that shape smooth while hard edges stay crisp. Clear-coated paint reflects the sky,
-// and the wheels have profiled tyres, spoked rims, brake discs and calipers. No model files.
+// and the wheels have profiled tyres, spoked rims, brake discs and calipers. An optional model
+// body (assets/manifest.json "vehicles", see useCarBody) can stand in for the extruded one: the
+// wheels, lights, light bar and signs stay procedural, and the paint becomes a tint on the body.
 // Physics is a simple "bicycle" model with velocity kept in the world frame: the tyres only
 // remove sideways speed at a grip rate, so a handbrake turn (low grip) slides into a drift on its
 // own. Helicopters keep a spool-up rotor, auto-hover, and can land on any roof.
@@ -14,6 +16,7 @@ import { clamp, lerp } from './util.js';
 import { mergeGeos } from './city.js';
 import { decalTexture, glowTexture } from './textures.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Assets } from './assets.js';
 
 // ── specs ───────────────────────────────────────────────────────────────────────────────────
 // Original names only. max = top speed in m/s, accel in m/s², grip = lateral decay per second.
@@ -204,12 +207,10 @@ export function buildCarModel(type, color) {
   g.add(body);
   const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; body.add(m); return m; };
   const paintMesh = add(G.paint, paint(color));
-  add(G.glass, glassMat());
-  add(G.trim, trimMat());
-  add(G.chrome, chromeMat());
-  add(G.grille, grilleMat());
+  // the extruded body: hidden when a model body is worn (useCarBody)
+  const shell = [paintMesh, add(G.glass, glassMat()), add(G.trim, trimMat()), add(G.chrome, chromeMat()), add(G.grille, grilleMat())];
   const pl = new THREE.Mesh(G.plate, plateMat());
-  body.add(pl);
+  body.add(pl); shell.push(pl);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(S.W * 1.5, S.L * 1.25).rotateX(-Math.PI / 2), contactMat());
   blob.position.y = 0.025;
   g.add(blob);
@@ -222,7 +223,7 @@ export function buildCarModel(type, color) {
     // white doors, light bar, decals
     const doors = new THREE.Mesh(new THREE.BoxGeometry(S.W + 0.02, S.belt - 0.42, 2.0), paint(0xf4f4f2));
     doors.position.set(0, (S.belt + 0.4) / 2, 0.1);
-    body.add(doors);
+    body.add(doors); shell.push(doors);
     const bar = new THREE.Group();
     bar.position.set(0, S.roof + 0.1, 0.1);
     const base = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 0.32), trimMat());
@@ -237,7 +238,7 @@ export function buildCarModel(type, color) {
       const d = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.32), new THREE.MeshStandardMaterial({ map: dt, transparent: true, roughness: 0.5 }));
       d.position.set(s * (S.W / 2 + 0.015), (S.belt + 0.42) / 2 + 0.02, 0.1);
       d.rotation.y = s * Math.PI / 2;
-      body.add(d);
+      body.add(d); extras.decals = [...(extras.decals || []), d];
     }
   }
   if (S.taxi) {
@@ -273,7 +274,98 @@ export function buildCarModel(type, color) {
     g.add(pivot);
     wheels.push({ pivot, spin, front: sz > 0 });
   }
-  return { group: g, body, wheels, head: head.material, tail: tail.material, extras, wheelR: rad, wheelbase: wb * 2, paintMesh };
+  return { group: g, body, wheels, head: head.material, tail: tail.material, extras, wheelR: rad, wheelbase: wb * 2, paintMesh, shell, headMesh: head, tailMesh: tail };
+}
+
+// ── model bodies ────────────────────────────────────────────────────────────────────────────
+/**
+ * The model body's material: takes the car's paint and lights its own lamps.
+ * Paint: the model is painted white, and every pale, unsaturated texel is multiplied by uPaint
+ * while dark glass, tyres, trim and coloured lamps keep their texture (uMix 0 keeps the
+ * texture's own colours, for the patrol livery).
+ * Lamps (the extruded light strips would poke through the model): red texels glow with the
+ * tail / brake level, and bright texels in the headlamp zone (the front corners at lamp height)
+ * glow at night. One shader program for every car (shared cache key).
+ */
+function bodyMaterial(src, hex, S, tinted) {
+  const m = src.clone();
+  const U = {
+    uPaint: { value: new THREE.Color(hex) }, uMix: { value: tinted ? 1 : 0 },
+    uTail: { value: 0.3 }, uHead: { value: 0 },
+    uDim: { value: new THREE.Vector3(S.W / 2, S.belt, S.L / 2) },
+  };
+  m.userData.paint = U.uPaint; m.userData.lamps = U;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'varying vec3 vCar;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCar = position;');
+    sh.fragmentShader = 'uniform vec3 uPaint; uniform float uMix, uTail, uHead; uniform vec3 uDim; varying vec3 vCar;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      vec3 texC = diffuseColor.rgb;
+      {
+        float l = dot(texC, vec3(0.2126, 0.7152, 0.0722));
+        float sat = max(texC.r, max(texC.g, texC.b)) - min(texC.r, min(texC.g, texC.b));
+        float k = smoothstep(0.12, 0.35, l) * (1.0 - smoothstep(0.06, 0.2, sat)) * uMix;
+        diffuseColor.rgb = mix(texC, uPaint * min(l * 1.6, 1.0), k);
+      }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      {
+        float red = smoothstep(0.04, 0.12, texC.r) * step(texC.g * 2.0, texC.r) * step(texC.b * 2.0, texC.r);
+        float rear = step(uDim.z - 0.6, -vCar.z);
+        totalEmissiveRadiance += vec3(1.0, 0.05, 0.04) * red * rear * uTail * 1.2;
+        float l = dot(texC, vec3(0.2126, 0.7152, 0.0722));
+        float front = step(uDim.z - 0.5, vCar.z) * step(uDim.x * 0.45, abs(vCar.x))
+          * step(uDim.y * 0.55, vCar.y) * step(vCar.y, uDim.y * 1.15);
+        totalEmissiveRadiance += vec3(1.0, 0.95, 0.85) * smoothstep(0.45, 0.8, l) * front * uHead;
+      }`);
+  };
+  m.customProgramCacheKey = () => 'car-body';
+  return m;
+}
+
+/** Repaint a car (Spray Shack, paint gadget): the extruded paint, or the model body's tint. */
+export function repaint(model, hex) {
+  model.paintMesh.material = paint(hex);
+  if (model.tint) model.tint.value.setHex(hex);
+}
+
+/**
+ * Wear the model body for this car type, if one is loaded: hide the extruded shell, add the
+ * model (fitted to L × W × roof by tools/blender/prep_vehicle.py, wheels cut out) and move the
+ * procedural wheels into its arches. Returns true when worn.
+ */
+export function useCarBody(M, type, color) {
+  if (M.worn) return true;
+  const a = Assets.vehicle(type);
+  if (!a) return false;
+  const S = CARS[type];
+  const W = a.spec.wheels || {};
+  const tinted = a.spec.tint !== false && !S.police;
+  M.lamps = [];
+  for (const part of a.parts) {
+    const mat = bodyMaterial(part.material, color, S, tinted);
+    if (tinted) M.tint = mat.userData.paint;
+    M.lamps.push(mat.userData.lamps);
+    const mesh = new THREE.Mesh(part.geometry, mat);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    M.body.add(mesh);
+  }
+  for (const m of M.shell) m.visible = false;
+  // the model's own lamps glow instead (bodyMaterial); the driver's head would poke through its roof
+  M.headMesh.visible = M.tailMesh.visible = false;
+  M.extras.noDriver = true;
+  if (M.extras.decals && a.spec.decals === false) for (const d of M.extras.decals) d.visible = false;
+  // the wheels into the model's arches, sized to its tyres
+  if (W.front != null) {
+    const k = (W.r || M.wheelR) / M.wheelR;
+    for (const w of M.wheels) {
+      const sx = Math.sign(w.pivot.position.x);
+      // keep the procedural track (the contact-patch estimate runs narrow); axles from the model
+      w.pivot.position.set(sx * Math.abs(w.pivot.position.x), W.r || M.wheelR, w.front ? W.front : W.rear);
+      w.pivot.scale.setScalar(k);
+    }
+  }
+  M.worn = true;
+  return true;
 }
 
 // ── car ─────────────────────────────────────────────────────────────────────────────────────
@@ -288,6 +380,7 @@ export class Car {
     this.spec = CARS[type];
     this.color = color ?? (this.spec.police ? 0x15181f : PAINTS[Math.floor(Math.random() * PAINTS.length)]);
     const M = buildCarModel(type, this.color);
+    useCarBody(M, type, this.color);
     Object.assign(this, { model: M, group: M.group });
     this.group.userData.vehicle = this;
     this.x = x; this.z = z; this.y = 0;
@@ -429,6 +522,12 @@ export class Car {
     const lightsOn = this.driver && this.health > 0 && !(this.stall > 0 && Math.sin(t * 40) > -0.6);
     this.model.head.color.setScalar(lightsOn ? 0.8 + night * 4 : 0.35);
     this.model.tail.color.setRGB(this.braking ? 6 : lightsOn ? 0.9 + night * 2 : 0.3, 0.02, 0.03);
+    if (this.model.lamps) {
+      for (const U of this.model.lamps) {
+        U.uTail.value = this.model.tail.color.r;
+        U.uHead.value = lightsOn ? night * 2.5 : 0;
+      }
+    }
     const E = this.model.extras;
     if (E.red) {
       const on = this.siren && this.health > 0 && !(this.stall > 0);
@@ -436,7 +535,7 @@ export class Car {
       E.red.color.setRGB(on && ph ? 9 : 0.3, 0.02, 0.02);
       E.blue.color.setRGB(0.02, 0.05, on && !ph ? 9 : 0.3);
     }
-    E.driver.visible = !!this.driver;
+    E.driver.visible = !!this.driver && !E.noDriver;
   }
 }
 

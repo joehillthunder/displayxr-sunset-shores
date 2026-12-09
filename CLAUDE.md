@@ -17,6 +17,14 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
   rig with Tripo's rig task, then `blender -b --factory-startup -P tools/blender/prep_character.py -- IN OUT --tris N`
   (Draco + WebP). Budgets: hero ≤ 25k tris / 1024 tex, ped ≤ 8k / 512, car ≤ 30k, prop ≤ 3k, `assets/` ≤ 25 MB.
   Prompts describe original designs only: no real brands, likenesses or Rockstar look-alikes.
+- Props and vehicles: `tools/tripo.py NAME "prompt" --static` (no rig), then `tools/blender/prep_prop.py` (base on y=0,
+  centred; `City.useProps` instances it over the procedural prop's slots) or `tools/blender/prep_vehicle.py --L --W --H`
+  (fit to `CARS`, front at +Z — `--flip` if backwards —, cuts the model's wheels, de-badges emblems/scripts/plate text
+  in texture space, prints wheel centres for the manifest). `useCarBody` keeps the procedural wheels, light bar and taxi
+  sign; `bodyMaterial` tints the white paint (`repaint()` for the Spray Shack / paint gadget) and lights the model's own
+  lamps (red texels at the rear, bright texels in the headlamp zone at night). Raised emblem *geometry* can't be
+  de-badged: check fronts/rears with a render before shipping.
+- Tripo costs (1 credit = $0.01; balance: GET `/v3/account/balance`): model 20 (standard tex) / 30 (detailed), rig 25.
 - Rigged characters keep the game's animation: `Person.useSkin(name)` hides the procedural meshes and `RigAdapter`
   copies the jointed figure's rotations onto bones matched by name (Mixamo, Tripo or Blender naming).
 - **Deploy = push to `main`** (Pages from the main root, `.nojekyll`; the gh token lacks `workflow` scope).
