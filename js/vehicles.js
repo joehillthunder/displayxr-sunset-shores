@@ -325,7 +325,8 @@ function bodyMaterial(src, hex, S, tinted) {
 /** Repaint a car (Spray Shack, paint gadget): the extruded paint, or the model body's tint. */
 export function repaint(model, hex) {
   model.paintMesh.material = paint(hex);
-  if (model.tint) model.tint.value.setHex(hex);
+  // a model body: tint it (this also paints the untinted patrol livery when it's paint-bombed)
+  for (const U of model.lamps || []) { U.uPaint.value.setHex(hex); U.uMix.value = 1; }
 }
 
 /**
