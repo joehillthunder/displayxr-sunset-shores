@@ -15,12 +15,17 @@ ap = argparse.ArgumentParser()
 ap.add_argument('src'); ap.add_argument('dst')
 ap.add_argument('--tris', type=int, default=25000)
 ap.add_argument('--tex', type=int, default=1024)
-ap.add_argument('--yaw', type=float, default=0.0, help='degrees to turn so the character faces +Z in glTF')
+ap.add_argument('--yaw', type=float, default=0.0, help='degrees to turn so the character faces +Z in glTF (Tripo exports face +X: use -90)')
 a = ap.parse_args(argv)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=os.path.abspath(a.src))
 
+# drop stray helpers (Tripo's rig output includes an unparented icosphere): keep only meshes
+# that are skinned to the armature
+for o in list(bpy.context.scene.objects):
+    if o.type == 'MESH' and not any(m.type == 'ARMATURE' for m in o.modifiers):
+        bpy.data.objects.remove(o, do_unlink=True)
 objs = list(bpy.context.scene.objects)
 arms = [o for o in objs if o.type == 'ARMATURE']
 meshes = [o for o in objs if o.type == 'MESH']

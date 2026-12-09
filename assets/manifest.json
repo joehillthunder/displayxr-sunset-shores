@@ -1,4 +1,23 @@
 {
-  "characters": {},
+  "characters": {
+    "kai": {
+      "file": "characters/kai.glb",
+      "source": "Tripo v3.1 text-to-model + v3.0 auto-rig (mixamo), prepped with tools/blender/prep_character.py --tris 25000 --tex 1024 --yaw -90",
+      "tripo_tasks": [
+        "f3c2269d-8940-4877-bc09-f3726f706af0",
+        "aee9aeb4-9788-4ec5-b805-f31453cb8902"
+      ],
+      "prompt": "Full-body 3D game character, an original design: a man in his late twenties with warm brown skin, short black hair and light stubble, wearing an open teal casual jacket over a plain white t-shirt, dark slim jeans and clean white sneakers. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, Miami street style, photoreal fabric and skin materials."
+    },
+    "rio": {
+      "file": "characters/rio.glb",
+      "source": "Tripo v3.1 text-to-model + v3.0 auto-rig (mixamo), prepped with tools/blender/prep_character.py --tris 25000 --tex 1024 --yaw -90",
+      "tripo_tasks": [
+        "6e380842-7c90-40ca-a347-76a6fb9e033c",
+        "26a77589-57d9-4a54-be74-1abdb049dc6c"
+      ],
+      "prompt": "Full-body 3D game character, an original design: a woman in her mid twenties with deep brown skin and dark brown hair tied in a high ponytail, small dark round sunglasses, wearing a hot-pink tank top, white denim shorts and yellow sneakers. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, beach summer style, photoreal fabric and skin materials."
+    }
+  },
   "peds": []
 }
