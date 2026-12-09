@@ -1,9 +1,10 @@
 """Generate and rig a character with Tripo's v3 API, then download the rigged GLB.
 
-  python tools/tripo.py NAME "prompt" [--out assets/_raw] [--faces 40000] [--negative "..."]
+  python tools/tripo.py NAME "prompt" [--out assets/_raw] [--faces 40000] [--negative "..."] [--static]
 
 Prints the account balance before and after (1 credit = US$0.01).
-Steps: text-to-model -> rig-check (free) -> rig (biped, Mixamo bone names, GLB) -> download.
+Steps (characters): text-to-model -> rig-check (free) -> rig (biped, Mixamo bone names, GLB) -> download.
+With --static (props, vehicles): text-to-model -> download.
 Writes OUT/NAME.glb and OUT/NAME.json (task ids, prompt, credits used). The API key comes from
 the BLENDERMCP_TRIPO_API_KEY or TRIPO_API_KEY environment variable (or, on Windows, the user
 environment in the registry); it is never printed or written to disk.
@@ -73,6 +74,7 @@ def main():
     ap.add_argument('--out', default='assets/_raw')
     ap.add_argument('--faces', type=int, default=40000)
     ap.add_argument('--negative', default='weapon, gun, logo, text, letters, multiple people, base, pedestal, platform')
+    ap.add_argument('--static', action='store_true', help='a prop or vehicle: skip rigging, save the textured model')
     ap.add_argument('--texture', default='detailed', help='standard is cheaper; fine for peds at 512 px')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -89,6 +91,14 @@ def main():
     g = wait(gen['task_id'], 'model')
     log['generate_credits'] = g.get('credits_consumed')
 
+    if a.static:
+        out = g.get('output') or {}
+        url = out.get('pbr_model') or out.get('model') or out.get('model_url') or out.get('base_model')
+        if not url:
+            sys.exit(f'  no model url in {list(out)}')
+        finish(a, log, url, b0)
+        return
+
     chk = call('POST', '/animations/rig-check', {'input': gen['task_id']})
     c = wait(chk['task_id'], 'rig check')
     out = c.get('output') or {}
@@ -103,6 +113,10 @@ def main():
     url = (r.get('output') or {}).get('model_url')
     if not url:
         sys.exit(f'  rig returned no model url: {r.get("output")}')
+    finish(a, log, url, b0)
+
+
+def finish(a, log, url, b0):
     dst = os.path.join(a.out, a.name + '.glb')
     urllib.request.urlretrieve(url, dst)
     log['file'] = dst; log['kb'] = round(os.path.getsize(dst) / 1024)

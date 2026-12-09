@@ -19,7 +19,138 @@
       ],
       "prompt": "Full-body 3D game character, an original design: a woman in her mid twenties with deep brown skin and dark brown hair tied in a high ponytail, small dark round sunglasses, wearing a hot-pink tank top, white denim shorts and yellow sneakers. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, beach summer style, photoreal fabric and skin materials.",
       "portrait": "portraits/rio.webp"
+    },
+    "ped_jogger_m": {
+      "file": "characters/peds/jogger_m.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture) + v3.0 auto-rig (mixamo), prepped with tools/blender/prep_character.py --tris 8000 --tex 512 --yaw -90",
+      "tripo_tasks": [
+        "a17c08f5-84da-4bc4-8a83-919b70f63aa0",
+        "c173d97d-a9a6-4b12-b9a3-854df986e03c"
+      ],
+      "prompt": "Full-body 3D game character, an original design: a fit man in his thirties with light olive skin and short brown hair, wearing a plain grey running tank top, navy running shorts and orange running shoes, a black sports watch. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+    },
+    "ped_tourist_f": {
+      "file": "characters/peds/tourist_f.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture) + v3.0 auto-rig (mixamo), prepped with tools/blender/prep_character.py --tris 8000 --tex 512 --yaw -90",
+      "tripo_tasks": [
+        "587688fb-fb39-43da-a9d5-f7de84797ffb",
+        "7e572060-444a-4f25-ac7b-3d90518a4b04"
+      ],
+      "prompt": "Full-body 3D game character, an original design: a woman in her forties with fair freckled skin and shoulder-length auburn hair, wearing a wide straw sun hat, a light blue floral sundress and tan sandals, a small canvas tote bag on one shoulder. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+    },
+    "ped_business_m": {
+      "file": "characters/peds/business_m.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture) + v3.0 auto-rig (mixamo), prepped with tools/blender/prep_character.py --tris 8000 --tex 512 --yaw -90",
+      "tripo_tasks": [
+        "53dd955c-2a5a-4545-8d01-a38ef6815ba6",
+        "b24ddb6a-cd12-4092-8001-bebc64e4a2d3"
+      ],
+      "prompt": "Full-body 3D game character, an original design: a man in his fifties with dark brown skin, short grey hair and a neat grey beard, wearing a light grey summer suit with an open-collar white shirt and brown leather shoes. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+    },
+    "ped_business_f": {
+      "file": "characters/peds/business_f.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture) + v3.0 auto-rig (mixamo), prepped with tools/blender/prep_character.py --tris 8000 --tex 512 --yaw -90",
+      "tripo_tasks": [
+        "a3c439a3-bd2a-4a39-8ed0-fe0f45621989",
+        "dfb70646-7c41-4c75-be2f-52ebfadc9f27"
+      ],
+      "prompt": "Full-body 3D game character, an original design: a woman in her thirties with East Asian features and a sleek black bob haircut, wearing a cream blazer over a navy top, slim black trousers and low black heels. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+    },
+    "ped_surfer_m": {
+      "file": "characters/peds/surfer_m.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture) + v3.0 auto-rig (mixamo), prepped with tools/blender/prep_character.py --tris 8000 --tex 512 --yaw -90",
+      "tripo_tasks": [
+        "1ae220ba-80fc-4bb6-ae28-5afd5f79d590",
+        "26f68708-ba30-4e0f-becc-b2b5c0041f33"
+      ],
+      "prompt": "Full-body 3D game character, an original design: a young man in his early twenties with tanned skin and messy sun-bleached blond shoulder-length hair, wearing an unbuttoned short-sleeve shirt with a palm leaf pattern over a white tee, teal board shorts and flip-flops. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+    },
+    "ped_retiree_m": {
+      "file": "characters/peds/retiree_m.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture) + v3.0 auto-rig (mixamo), prepped with tools/blender/prep_character.py --tris 8000 --tex 512 --yaw -90",
+      "tripo_tasks": [
+        "d9977e95-d1a2-4cec-9582-ea3f5ecce183",
+        "a1325a23-c8eb-497b-90cf-30040ba6dfb2"
+      ],
+      "prompt": "Full-body 3D game character, an original design: an older man in his seventies with pale skin and white hair under a canvas bucket hat, wearing a short-sleeve pale yellow button shirt, beige cargo shorts, white socks and brown walking sandals. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+    },
+    "ped_fitness_f": {
+      "file": "characters/peds/fitness_f.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture) + v3.0 auto-rig (mixamo), prepped with tools/blender/prep_character.py --tris 8000 --tex 512 --yaw -90",
+      "tripo_tasks": [
+        "21d0ee09-436b-429d-b637-985ea21809c7",
+        "ee63838e-8166-48ce-8f69-1da682199ca4"
+      ],
+      "prompt": "Full-body 3D game character, an original design: a woman in her twenties with medium brown skin and curly black hair in a puff, wearing a white sun visor, a lime green sports top, black leggings and white trainers. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
+    },
+    "ped_skater_f": {
+      "file": "characters/peds/skater_f.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture) + v3.0 auto-rig (mixamo), prepped with tools/blender/prep_character.py --tris 8000 --tex 512 --yaw -90",
+      "tripo_tasks": [
+        "a66b7877-74d5-44ab-bc2f-811def81a31b",
+        "0927eb97-375a-4d28-bd88-c1dfc38b1378"
+      ],
+      "prompt": "Full-body 3D game character, an original design: a teenage girl with light brown skin and long dark braids, wearing an oversized lavender hoodie, loose denim shorts, striped knee socks and chunky skate shoes, a backpack. Realistic human proportions and anatomy, standing in an A-pose with arms angled down and slightly away from the body, legs slightly apart, relaxed neutral face, detailed hands with separated fingers, photoreal fabric and skin materials, no logos or text."
     }
   },
-  "peds": []
+  "peds": [
+    {
+      "name": "ped_jogger_m",
+      "build": "m"
+    },
+    {
+      "name": "ped_tourist_f",
+      "build": "f"
+    },
+    {
+      "name": "ped_business_m",
+      "build": "m"
+    },
+    {
+      "name": "ped_business_f",
+      "build": "f"
+    },
+    {
+      "name": "ped_surfer_m",
+      "build": "m"
+    },
+    {
+      "name": "ped_retiree_m",
+      "build": "m"
+    },
+    {
+      "name": "ped_fitness_f",
+      "build": "f"
+    },
+    {
+      "name": "ped_skater_f",
+      "build": "f"
+    }
+  ],
+  "props": {
+    "palm": {
+      "file": "props/palm.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/blender/prep_prop.py",
+      "tripo_tasks": [
+        "a5a0fbf2-1651-4d2b-b4fe-bb1f26d877c6"
+      ],
+      "prompt": "A single tall coconut palm tree as a 3D game asset: a slender, gently curved ringed grey-brown trunk and a full crown of long drooping green feathery fronds with a few coconuts, isolated, realistic, stylised clean topology."
+    },
+    "umbrella": {
+      "file": "props/umbrella.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/blender/prep_prop.py",
+      "tripo_tasks": [
+        "2d39ca46-a250-4767-a1e1-835fe8c11a73"
+      ],
+      "prompt": "A single open beach parasol umbrella as a 3D game asset: a straight white pole and a round canopy with alternating coral red and white fabric panels and a short scalloped fringe, isolated, realistic."
+    },
+    "lifeguard": {
+      "file": "props/lifeguard.glb",
+      "source": "Tripo v3.1 text-to-model (standard texture), prepped with tools/blender/prep_prop.py",
+      "tripo_tasks": [
+        "eb4b684c-3148-411b-8312-27fb71ddb4eb"
+      ],
+      "prompt": "A single wooden lifeguard tower as a 3D game asset: a small raised hut painted pastel pink and white with a slanted roof, an open front window, standing on four white wooden legs with diagonal braces and a ramp of steps up to it, isolated, realistic, no text or signs."
+    }
+  }
 }

@@ -49,6 +49,7 @@ function boot() {
   Assets.load();
   Assets.onReady(() => {
     for (const h of game.players) h.person.useSkin(h.name.toLowerCase());
+    game.city.useProps(Assets);
     for (const p of game.peds.list) game.peds.skin(p);
   });
   window.shores = { game, stage, audio, assets: Assets, attract: { start: () => startTrailer(), exit: () => exitTrailer() } };

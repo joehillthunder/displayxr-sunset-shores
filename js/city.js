@@ -426,6 +426,8 @@ export class City {
     this.lamps = [];
     this.roofs = []; // pitched roofs for houses
     this.boxes = []; // misc solid props (AC units, containers) { x,y,z,w,h,d,color }
+    // procedural props a model asset can stand in for (see useProps): where each copy stands
+    this.propSlots = { umbrella: [], lifeguard: [], palm: [] };
 
     this.buildGround();
     this.buildRoads();
@@ -882,14 +884,23 @@ export class City {
       const col = r.pick(umb);
       // keep the pier approach and the volleyball court clear
       if (Math.abs(z) < 12 || (Math.abs(x - COURT.x) < 10.5 && Math.abs(z - COURT.z) < 7)) continue;
-      this.boxes.push({ x, y: this.groundAt(x, z), z, w: 0.08, h: 2.3, d: 0.08, color: 0xeeeeee, kind: 'pole' });
-      this.boxes.push({ x, y: this.groundAt(x, z) + 2.2, z, w: 2.6, h: 0.25, d: 2.6, color: col, kind: 'umbrella' });
+      const parts = [
+        { x, y: this.groundAt(x, z), z, w: 0.08, h: 2.3, d: 0.08, color: 0xeeeeee, kind: 'pole' },
+        { x, y: this.groundAt(x, z) + 2.2, z, w: 2.6, h: 0.25, d: 2.6, color: col, kind: 'umbrella' },
+      ];
+      this.boxes.push(...parts);
+      this.propSlots.umbrella.push({ x, y: this.groundAt(x, z), z, rot: (x * 12.99 + z * 78.23) % (Math.PI * 2), h: 2.45, tint: col, parts }); // no r(): keep the seeded layout
     }
     // lifeguard towers
     for (const z of [-200, -80, 90, 210]) {
       const x = EDGE + 20, y = this.groundAt(x, z);
-      this.boxes.push({ x, y: y + 2.2, z, w: 3, h: 2.4, d: 3, color: 0xff6f91, kind: 'hut' });
-      this.boxes.push({ x, y, z, w: 0.3, h: 2.2, d: 0.3, color: 0xffffff, kind: 'pole' });
+      const parts = [
+        { x, y: y + 2.2, z, w: 3, h: 2.4, d: 3, color: 0xff6f91, kind: 'hut' },
+        { x, y, z, w: 0.3, h: 2.2, d: 0.3, color: 0xffffff, kind: 'pole' },
+      ];
+      this.boxes.push(...parts);
+      // faces the sea (+x)
+      this.propSlots.lifeguard.push({ x, y, z, rot: Math.PI / 2, h: 4.8, parts });
       this.solids.add({ x0: x - 1.5, x1: x + 1.5, z0: z - 1.5, z1: z + 1.5, h: y + 4.6, y0: y + 2.2 });
     }
     // breaking waves
@@ -1386,6 +1397,7 @@ export class City {
       list.forEach((b, i) => {
         im.setMatrixAt(i, m.compose(p.set(b.x, (b.y || 0) + (b.kind === 'container' ? SLAB_H : 0), b.z), q, s.set(b.w, b.h, b.d)));
         im.setColorAt(i, c.setHex(b.color));
+        b.im = im; b.i = i; // so useProps can hide it
       });
       im.castShadow = true; im.receiveShadow = true;
       this.root.add(im);
@@ -1541,6 +1553,41 @@ export class City {
     });
     trunks.castShadow = crowns.castShadow = true;
     this.root.add(trunks, crowns);
+    this.palmMeshes = [trunks, crowns];
+    this.propSlots.palm = P.map((t) => ({ x: t.x, y: this.groundAt(t.x, t.z), z: t.z, rot: t.rot, lean: t.lean, h: 9.8 * t.s }));
+  }
+
+  /**
+   * Swap procedural props for model assets (js/assets.js) once they load: every copy of a prop
+   * becomes one InstancedMesh per material, scaled to the procedural prop's height and stood
+   * where it stood. Collision boxes are unchanged. Props without an asset keep their built-in look.
+   */
+  useProps(assets) {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    const white = new THREE.Color(), tc = new THREE.Color();
+    for (const [name, slots] of Object.entries(this.propSlots)) {
+      const a = assets.prop(name);
+      if (!a || !slots.length || this.propsSwapped?.[name]) continue;
+      for (const part of a.parts) {
+        const im = new THREE.InstancedMesh(part.geometry, part.material, slots.length);
+        slots.forEach((t, i) => {
+          const k = t.h / a.height;
+          q.setFromEuler(e.set((t.lean || 0) * 0.3, t.rot, t.lean || 0));
+          im.setMatrixAt(i, m.compose(p.set(t.x, t.y, t.z), q, sc.set(k, k, k)));
+          // keep the procedural colour variety: a light wash of the colour the box had
+          if (t.tint != null) im.setColorAt(i, white.setRGB(1, 1, 1).lerp(tc.setHex(t.tint), 0.55));
+        });
+        im.castShadow = true; im.receiveShadow = true;
+        this.root.add(im);
+      }
+      // hide the procedural copies
+      if (name === 'palm') for (const pm of this.palmMeshes || []) pm.visible = false;
+      const dirty = new Set();
+      for (const t of slots) for (const b of t.parts || []) if (b.im) { b.im.setMatrixAt(b.i, zero); dirty.add(b.im); }
+      for (const im of dirty) im.instanceMatrix.needsUpdate = true;
+      (this.propsSwapped ??= {})[name] = true;
+    }
   }
 
   buildSea() {

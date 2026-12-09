@@ -25,6 +25,7 @@ export const Assets = {
   enabled: !off,
   manifest: null,
   chars: new Map(), // name -> { scene, height }
+  props: new Map(), // name -> { parts: [{ geometry, material }], height }
   listeners: [],
   ready: null,
 
@@ -50,7 +51,23 @@ export const Assets = {
           this.chars.set(name, { scene, height: box.max.y - box.min.y, minY: box.min.y, spec: a });
         } catch (e) { console.warn('[shores] asset failed, keeping the built-in model:', name, e.message); }
       });
-      await Promise.all(jobs);
+      // props: static models, flattened to (geometry, material) pairs in the model's own frame
+      const pjobs = Object.entries(this.manifest.props || {}).map(async ([name, a]) => {
+        try {
+          const g = await loader.loadAsync(new URL(a.file, BASE).href);
+          g.scene.updateMatrixWorld(true);
+          const parts = [];
+          g.scene.traverse((o) => {
+            if (!o.isMesh) return;
+            const geometry = o.geometry.clone().applyMatrix4(o.matrixWorld);
+            parts.push({ geometry, material: o.material });
+          });
+          const box = new THREE.Box3().setFromObject(g.scene);
+          this.props.set(name, { parts, height: box.max.y - box.min.y, spec: a });
+        } catch (e) { console.warn('[shores] prop failed, keeping the built-in model:', name, e.message); }
+      });
+      await Promise.all([...jobs, ...pjobs]);
+      if (this.props.size) console.info('[shores] props:', [...this.props.keys()].join(', '));
       if (this.chars.size) console.info('[shores] assets:', [...this.chars.keys()].join(', '));
       for (const f of this.listeners) f(this);
       return this;
@@ -61,7 +78,10 @@ export const Assets = {
   /** An asset-relative path ('portraits/kai.webp') as a URL, or null. */
   url(path) { return path ? new URL(path, BASE).href : null; },
 
-  onReady(f) { this.listeners.push(f); if (this.manifest && this.chars.size) f(this); },
+  onReady(f) { this.listeners.push(f); if (this.manifest && (this.chars.size || this.props.size)) f(this); },
+
+  /** A prop's parts and height, or null (shared, not cloned: props are instanced). */
+  prop(name) { return this.props.get(name) || null; },
 
   /** A fresh, independently posable copy of a character, or null. */
   character(name) {
