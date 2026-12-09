@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { clamp, rng, angleDiff } from './util.js';
 import { ROADS, HALF_ROAD, N, SLAB_H, blockKind, mergeGeos } from './city.js';
+import { Assets, RigAdapter } from './assets.js';
 
 const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0x6b4226, 0xd9a47a, 0x4a2c1d];
 const HAIR = [0x1a1110, 0x2b1a12, 0x3b2314, 0x6a4e2e, 0xc9a96b, 0x8c3b1f, 0xb8b2a6, 0x0e0c0b];
@@ -415,7 +416,8 @@ export function buildPerson(lookIn) {
   // Only the big volumes cast shadows (torso, pelvis, legs, head, skirts): hands, shoes, hair,
   // sleeves and accessories don't change the shadow's shape but would double the shadow pass.
   const BIG = new Set();
-  const add = (geo, m, parent, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = BIG.has(geo); parent.add(o); return o; };
+  const meshes = []; // everything drawn, so a rigged model can hide it
+  const add = (geo, m, parent, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = BIG.has(geo); parent.add(o); meshes.push(o); return o; };
   for (const k of ['torsoM', 'torsoF', 'pelvisM', 'pelvisF', 'head', 'thigh', 'shin', 'trouserThigh', 'trouserShin', 'skirt', 'dressSkirt']) BIG.add(g[k]);
   for (const v of Object.values(g.torsoTop)) for (const t of Object.values(v)) BIG.add(t);
   const skin = skinMat(look.skin);
@@ -481,7 +483,7 @@ export function buildPerson(lookIn) {
     limbs['arm' + name] = sh; limbs['elbow' + name] = el; limbs['hand' + name] = hand;
     limbs['hip' + name] = hp; limbs['knee' + name] = kn; limbs['foot' + name] = ft;
   }
-  return { root, pose, hips, chest, neck, head, limbs, female: F };
+  return { root, pose, hips, chest, neck, head, limbs, meshes, female: F };
 }
 
 export class Person {
@@ -669,6 +671,36 @@ export class Person {
   sync() {
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.yaw;
+    if (this.rig) this.rig.update();
+  }
+
+  /**
+   * Wear a rigged model from assets/ (see js/assets.js) in place of the procedural meshes. The
+   * procedural joints still pose every frame and drive the model's bones. Returns false (and
+   * keeps the built-in look) if the model's skeleton can't be matched.
+   */
+  useSkin(name) {
+    if (this.rig) return true;
+    const a = Assets.character(name);
+    if (!a) return false;
+    // the unposed procedural figure, measured once per look
+    const t = buildPerson(this.look);
+    t.root.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    for (const m of t.meshes) box.expandByObject(m, true);
+    const rest = { minY: box.min.y, maxY: box.max.y, hipsY: 0.93 * t.pose.scale.y };
+    try {
+      const rig = new RigAdapter(this.model, a, rest);
+      if (!rig.ok) throw new Error(`only ${rig.mapped.length} bones matched`);
+      this.rig = rig;
+      this.skinName = name;
+      return true;
+    } catch (e) {
+      console.warn('[shores] rig failed, keeping the built-in model:', name, e.message);
+      a.scene.removeFromParent();
+      for (const m of this.model.meshes) m.visible = true;
+      return false;
+    }
   }
 }
 
@@ -713,6 +745,7 @@ export class Pedestrians {
       p.loop = L; p.s = s; p.dir = r() < 0.5 ? 1 : -1; p.walk = 1.1 + r() * 0.6;
       p.flee = 0;
       p.pause = 0;
+      this.skin(p);
       this.game.scene.add(p.group);
       this.list.push(p);
       return p;
@@ -724,9 +757,17 @@ export class Pedestrians {
   addLoose(x, z, look) {
     const p = new Person(look || randomLook(), { x, z });
     p.loop = null; p.flee = 6; p.walk = 1.3; p.dir = 1;
+    this.skin(p);
     this.game.scene.add(p.group);
     this.list.push(p);
     return p;
+  }
+
+  /** Dress a pedestrian in one of the rigged archetypes for their build, if any are loaded. */
+  skin(p) {
+    const names = Assets.pedNames(p.look.build);
+    if (!names.length) return;
+    p.useSkin(names[Math.floor(Math.random() * names.length)]);
   }
 
   update(dt, focus) {

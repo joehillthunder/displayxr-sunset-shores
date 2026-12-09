@@ -11,6 +11,7 @@ import { Stage } from './stage.js';
 import { Game } from './game.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
+import { Assets } from './assets.js';
 
 const P = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -44,7 +45,13 @@ let lastInput = performance.now();
 
 function boot() {
   game = new Game(stage, audio, input, opts);
-  window.shores = { game, stage, audio, attract: { start: () => startTrailer(), exit: () => exitTrailer() } };
+  // rigged models (assets/manifest.json) swap in when they arrive; the built-in ones stay otherwise
+  Assets.load();
+  Assets.onReady(() => {
+    for (const h of game.players) h.person.useSkin(h.name.toLowerCase());
+    for (const p of game.peds.list) game.peds.skin(p);
+  });
+  window.shores = { game, stage, audio, assets: Assets, attract: { start: () => startTrailer(), exit: () => exitTrailer() } };
   game.paused = !(P.has('play') || P.has('auto'));
   game.onPause = () => togglePause();
   const TIMES = [[18.2, 'Golden hour'], [21.5, 'Night'], [12, 'Midday'], [6.6, 'Sunrise']];

@@ -10,7 +10,15 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
   "Busted", wanted *stars*, pricedown-style logos, etc.). The repo is public.
 - **Gadgets, not guns.** Cartoon chaos only: no blood, knocked-down people get up. Keep it booth-friendly.
 - **No build step.** Plain ES modules; three 0.161 (+ `three/addons/`) and `@displayxr/inline3d` 1.45.1
-  from jsDelivr via the import map in `index.html`. No asset files: everything is procedural.
+  from jsDelivr via the import map in `index.html`. Everything has a procedural model. Optional GLB assets
+  (`assets/manifest.json`, loaded by `js/assets.js`) replace them when present; `?assets=0` forces procedural,
+  `?assets=dev` reads the git-ignored `assets/manifest.dev.json` (with `assets/_dev/`) for trying models.
+- Asset pipeline: generate with Tripo (Blender MCP add-on, key in `BLENDERMCP_TRIPO_API_KEY`; never commit keys),
+  rig with Tripo's rig task, then `blender -b --factory-startup -P tools/blender/prep_character.py -- IN OUT --tris N`
+  (Draco + WebP). Budgets: hero ≤ 25k tris / 1024 tex, ped ≤ 8k / 512, car ≤ 30k, prop ≤ 3k, `assets/` ≤ 25 MB.
+  Prompts describe original designs only: no real brands, likenesses or Rockstar look-alikes.
+- Rigged characters keep the game's animation: `Person.useSkin(name)` hides the procedural meshes and `RigAdapter`
+  copies the jointed figure's rotations onto bones matched by name (Mixamo, Tripo or Blender naming).
 - **Deploy = push to `main`** (Pages from the main root, `.nojekyll`; the gh token lacks `workflow` scope).
 - Style: 2-space indent, single quotes, `// ── name ───` banners, a header comment per module explaining why.
 
