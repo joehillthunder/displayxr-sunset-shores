@@ -15,6 +15,7 @@ import { paintMaterial } from './vehicles.js';
 import { decalTexture } from './textures.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Assets } from './assets.js';
+import { swell } from './water.js';
 
 // Original names only. max in m/s, accel m/s², turn rad/s at speed, grip = sideways decay /s.
 export const BOATS = {
@@ -23,11 +24,8 @@ export const BOATS = {
   fanboat: { name: 'Gladeskimmer Fan-boat', L: 4.8, W: 2.0, max: 21, accel: 8, turn: 1.35, grip: 1.1, mass: 900, seat: [0, 1.35, -0.4], pose: 'sit' },
 };
 
-/** Sea swell height at (x, z), time t: three crossing waves; a gentle ripple on the marsh. */
-export function swell(x, z, t, marsh = false) {
-  const h = 0.22 * Math.sin(0.045 * x + 1.1 * t) + 0.16 * Math.sin(0.06 * z - 0.8 * t) + 0.08 * Math.sin(0.1 * (x + z) + 1.9 * t);
-  return marsh ? h * 0.12 : h;
-}
+// The swell (and the sea's shader) live in water.js; re-exported here for existing imports.
+export { swell };
 
 const GRAV = 15;
 let NEXT_ID = 5000;

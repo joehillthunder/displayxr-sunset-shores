@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { rng, clamp } from './util.js';
 import * as T from './textures.js';
+import { Sea, swell } from './water.js';
 
 // ── layout ──────────────────────────────────────────────────────────────────────────────────
 export const ROADS = [-280, -200, -120, -40, 40, 120, 200, 280];
@@ -562,7 +563,8 @@ export class City {
   waterAt(x, z, depth = 0.3) {
     const gy = this.groundAt(x, z);
     if (Math.abs(x - MARSH.x) < 30 && Math.abs(z - MARSH.z) < 30 && inMarsh(x, z)) return gy < MARSH.y - depth ? MARSH.y : null;
-    return gy < SEA_Y - depth ? SEA_Y : null;
+    // the sea's surface rides the waves, so swimmers bob with what you see
+    return gy < SEA_Y - depth ? SEA_Y + swell(x, z, this.seaT || 0) : null;
   }
 
   /** Top of whatever is under (x, z): a roof, the ground or the sea. For helicopters. */
@@ -1029,6 +1031,7 @@ export class City {
     sand.position.x = (SHORE_X + 40 + EDGE) / 2;
     sand.receiveShadow = true;
     this.root.add(sand);
+    this.sand = sand; // the sea adds caustics and wet sand to it
     // beach palms, loungers and umbrellas
     const r = this.r;
     for (let k = 0; k < 46; k++) this.addPalm(EDGE + 3 + r() * 14, -285 + r() * 570, 'beach');
@@ -1969,40 +1972,14 @@ export class City {
     this.pierSwapped = true;
   }
 
+  /** The sea (js/water.js): wave-displaced, depth-coloured, foamy; caustics on the sand below. */
   buildSea() {
-    const nt = T.waterNormalTexture();
-    nt.repeat.set(160, 160);
-    this.seaNormal = nt;
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x0b5670, roughness: 0.05, metalness: 0.15, normalMap: nt, normalScale: new THREE.Vector2(0.6, 0.6),
-      transparent: true, opacity: 0.94,
-    });
-    // two wave sets crossing at different scales and speeds, so the sea never tiles or freezes,
-    // and a deeper blue offshore with a glancing-angle sheen
-    this.uSeaT = { value: 0 };
-    mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uSeaT = this.uSeaT;
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', `#include <common>
-uniform float uSeaT;`)
-        .replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
-          `vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
-  vec3 mapN2 = texture2D( normalMap, vNormalMapUv * 0.37 + vec2(-uSeaT * 0.0021, uSeaT * 0.0033) ).xyz * 2.0 - 1.0;
-  vec3 mapN3 = texture2D( normalMap, vNormalMapUv * 2.3 + vec2(uSeaT * 0.006, -uSeaT * 0.004) ).xyz * 2.0 - 1.0;
-  mapN = normalize(vec3(mapN.xy + mapN2.xy * 0.8 + mapN3.xy * 0.35, mapN.z));`);
-    };
-    mat.customProgramCacheKey = () => 'shores-sea';
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2), mat);
-    sea.position.y = SEA_Y;
-    sea.receiveShadow = true;
-    this.root.add(sea);
-    this.sea = sea;
-    // shallow turquoise band near the beach
-    const shallow = new THREE.Mesh(new THREE.PlaneGeometry(60, 2 * EDGE + 40).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x38d0c8, transparent: true, opacity: 0.22, depthWrite: false }));
-    shallow.position.set(SHORE_X + 10, SEA_Y + 0.02, 0);
-    this.root.add(shallow);
-    this.shallow = shallow;
+    this.seaWater = new Sea(this, T.waterNormalTexture());
+    this.sea = this.seaWater.mesh;
+    this.root.add(this.sea);
+    if (this.sand) this.seaWater.patchSand(this.sand.material);
+    // the shader's surf replaces the old flat foam strip
+    if (this.foam) this.foam.visible = false;
   }
 
   buildBounds() {
@@ -2038,12 +2015,8 @@ uniform float uSeaT;`)
       g.g.position.set(this.wheel.position.x, this.wheel.position.y + Math.cos(ang) * this.wheelR - 1.6, Math.sin(ang) * this.wheelR);
     }
     // sea and surf
-    this.seaNormal.offset.set(t * 0.004, t * 0.0027);
-    this.uSeaT.value = t;
+    this.seaT = t; // the sea itself is updated by game.js (it follows the camera)
     if (this.marshNormal) this.marshNormal.offset.set(t * 0.002, -t * 0.0013);
-    this.shallow.material.opacity = 0.22 * (1 - 0.85 * night);
-    this.foam.position.x = SHORE_X - 3 + Math.sin(t * 0.5) * 1.6;
-    this.foam.material.opacity = 0.45 + Math.sin(t * 0.5 + 1) * 0.3;
   }
 }
 

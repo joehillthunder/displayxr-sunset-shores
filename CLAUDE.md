@@ -41,7 +41,8 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
 | `js/main.js` | Boot, title / attract trailer hand-off (any input plays, 90 s idle returns), pause menu, URL params |
 | `js/game.js` | `Game` (frame loop, traffic, car-car collisions, crashes, explosions, arrest/wreck, fuel, Spray Shack, hero switch, demo mode) and `Player` (on foot, enter/exit, carjack); `HEROES` (Kai, Rio) |
 | `js/trailer.js` | The attract-loop trailer: a shot list (`setup`/`tick`/`cam`) that scripts heroes, props and camera; `?record` webm |
-| `js/boats.js` | `BOATS` (speedboat, jet ski, fan-boat), `Boat` planing physics, ramps, running aground, `swell()` |
+| `js/boats.js` | `BOATS` (speedboat, jet ski, fan-boat), `Boat` planing physics, ramps, running aground (re-exports `swell()`) |
+| `js/water.js` | The sea: `swell()` + `seaDepth()` (JS and an identical GLSL copy), camera-following radial grid displaced by the waves, depth absorption colour, surf/sea-wall/whitecap foam, boat Kelvin wakes, crest glow; `patchSand` adds caustics and wet sand |
 | `js/phone.js` | Shoreline feed (event templates, snapshots, likes), Map and Contacts tabs, the slide-in post card |
 | `js/wildlife.js` | Instanced gators (bask/slide/swim, chomp), flamingos, pelicans, gulls, beach drones; counts per tier |
 | `js/beach.js` | Volleyball net and ball physics, rally counter |
@@ -85,7 +86,9 @@ inline-3D SDK), also runs 2D. Live at https://joehillthunder.github.io/displayxr
   `ChaseCam.update` (shot cameras) and skips `updateAuto` and the gadget showcase. Every shot is a cut, so setups
   teleport freely; `Trailer.stop()` puts Kai back in his Vela at the start and Rio on the jetty.
 - Water: the sea is solid `bound:true` boxes for cars; persons and boats skip bounds. `city.waterAt(x, z, depth)`
-  gives the water level or null; boats ride `swell()`. Swimming starts below `SWIM_D` (parkour.js).
+  gives the wave height there or null; boats ride `swell()`. Change the waves in BOTH `swell()` and `GLSL_WAVES`
+  (water.js) or hulls stop sitting on the drawn surface. Depth is analytic (`seaDepth`: beach slope, drop-off, sea walls),
+  no depth pre-pass. `game.update` calls `city.seaWater.update(time, night, stage.cam.position, vehicles)` after the camera. Swimming starts below `SWIM_D` (parkour.js).
 - Crimes the player commits go through `police.report()` (witness flow); `police.crime()` applies heat directly
   (missions, demo). Vehicle `driver` strings: `'player'`, `'idle'` (the hero you're not playing), `'npc'`, `'cop'`, `'racer'`.
 - `game.onEvent(kind, info)` feeds the phone; `onStunt` reports air/dive/flip.

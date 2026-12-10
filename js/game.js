@@ -732,6 +732,7 @@ export class Game {
     this.fx.setScale(this.stage.canvas.height, this.stage.cam.fov);
     this.camera.update(dt, this, this.auto ? null : input);
     this.city.update(dt, this.time, this.night);
+    this.city.seaWater.update(this.time, this.night, this.stage.cam.position, this.vehicles);
     for (const v of this.vehicles) v.sync(this.time);
     this.updateHeadlights();
     this.hud.update(dt);
